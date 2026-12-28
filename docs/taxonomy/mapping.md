@@ -54,7 +54,8 @@ mapper = TaxonomyMapper(taxdump=taxdump)         # no network for taxid/rank/lin
 from biodbs.fetch import gtdb_get_taxonomy, gtdb_ncbi_crosswalk
 from biodbs.taxonomy import TaxonomyMapper, merge_on_hub
 
-crosswalk = gtdb_ncbi_crosswalk()                # {gtdb species: ncbi taxid}
+# Downloads about 290 MB for bacteria; use "ar53" for archaea (7 MB).
+crosswalk = gtdb_ncbi_crosswalk()                # {gtdb species: ncbi species taxid}
 mapper = TaxonomyMapper(taxdump=taxdump, gtdb_crosswalk=crosswalk)
 
 gtdb_lineages = [row["classification"] for row in gtdb_get_taxonomy()]
@@ -75,12 +76,27 @@ separate rows; an inner join includes only matching, non-missing taxids.
 
 - `hub_taxid` — the canonical NCBI taxonomy id; the join key across databases.
 - `canonical_name` / `name_status` — the name supplied by GBIF, or the taxdump's
-  scientific name for offline matches; status is `accepted`, `synonym`, or
-  `unmatched`. A resolved taxid can still have `unmatched` status when neither
+  scientific name for offline matches. For a synonym this is the accepted name.
+  Status is `accepted`, `synonym`, `doubtful` (GBIF accepts the name with
+  reservations), `fuzzy` (GBIF's closest spelling, so check it), or `unmatched`.
+  A resolved taxid can still have `unmatched` status when neither
   source establishes its name status.
 - `match_type` — how the taxid was found: `taxdump`, `ncbi` (esearch), or
-  `gtdb-crosswalk`.
+  `gtdb-crosswalk`. `ambiguous` means several taxa share the name; see below.
 - `rank`, `lineage` — from the NCBI taxdump when a taxdump is loaded.
+
+### Names shared by several taxa
+
+*Bacillus* is both a bacterial genus and a genus of stick insects. The mapper does not
+guess: `hub_taxid` stays empty, `match_type` is `ambiguous`, and a warning lists the
+candidate taxids. You can also ask for them directly:
+
+```python
+NCBI_Fetcher().taxonomy_name_candidates(["Bacillus"])  # {'Bacillus': [55087, 1386]}
+taxdump.taxids_for_name("Bacillus")                    # offline equivalent
+```
+
+### Offline status
 
 For offline taxdump matches, the scientific name is canonical. A query matching
 that name (ignoring case and surrounding whitespace) is `accepted`; an alternate

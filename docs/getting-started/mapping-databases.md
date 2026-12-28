@@ -244,7 +244,7 @@ deduplication, indexes, rollback, cleanup, and preserving unrelated tables.
 
 ## User simulation on 2026-10-09
 
-Using the public APIs on the v0.5.0 development branch, then saving and reopening
+Using the v0.5.0 public APIs, then saving and reopening
 an indexed SQLite database:
 
 | Dataset | Rows saved | Fetch + selected export + SQLite write/index time |

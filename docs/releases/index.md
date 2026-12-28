@@ -4,6 +4,7 @@ Release notes for biodbs.
 
 ## Versions
 
+- [0.5.1](0.5.1.md) - Bug fixes for taxonomy names, GTDB, QuickGO, RefSeq, KEGG, and pandas 3.
 - [0.5.0](0.5.0.md) - Taxonomic ID canonical/mapping table (NCBI-taxid hub) with GBIF, NCBI name resolution, and a GTDB↔NCBI crosswalk.
 - [0.4.0](0.4.0.md) - RESCRIPt-parity database fetchers (PR2, GreenGenes, EUKARYOME, MIDORI2, UNITE, GTDB, HOMD) and live-API hardening.
 - [0.3.1](0.3.1.md) - Test-suite stabilization, live API reliability, and 85% coverage.

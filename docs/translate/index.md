@@ -83,7 +83,7 @@ taxa = translate_taxon_names(
     mapper=mapper,
 )
 # hub_taxid: 562, 562, missing
-# name_status: accepted, synonym, unmatched
+# name_status: accepted, synonym, doubtful, fuzzy, unmatched
 ```
 
 This is a thin wrapper over `mapper.map_names`: it preserves input order,

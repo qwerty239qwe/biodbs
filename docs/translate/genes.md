@@ -138,9 +138,8 @@ per unique accession because batched Datasets reports do not identify which
 accession matched each gene. This avoids guessing associations, but costs more
 requests than a symbol/Entrez batch.
 
-Current Datasets gene reports provide transcript/protein counts, not their
-accessions; RefSeq **output** mappings can therefore be missing. Use UniProt for
-RefSeq protein output, or BioMart/Ensembl for transcript output.
+RefSeq **output** uses NCBI's product reports. A gene maps to its MANE Select or RefSeq
+Select transcript or protein when there is one; a transcript maps to its own protein.
 
 ### Ensembl REST
 
@@ -356,7 +355,7 @@ Use `species` to choose the organism for the `kegg_gene` namespace, or use nativ
 KEGG organism codes such as `hsa`/`mmu`. External types are `entrez_id`/
 `ncbi-geneid`, `ncbi-proteinid`, and `uniprot_id`/`uniprot`. Results retain KEGG's
 prefixes and `source_id`/`target_id` columns; scalar dictionaries select the first
-mapping. One target type is accepted. Empty inputs make no request unless
+mapping and are keyed by the IDs you passed. Input IDs may omit the KEGG prefix. One target type is accepted. Empty inputs make no request unless
 `bulk=True`; other gene backends reject bulk conversion. `GeneMapper` can store
 the backend/species configuration but is not required.
 
