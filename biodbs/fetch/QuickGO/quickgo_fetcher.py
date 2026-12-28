@@ -103,7 +103,8 @@ class QuickGO_Fetcher(BaseDataFetcher):
         ```
     """
 
-    DEFAULT_LIMIT = 200
+    DEFAULT_LIMIT = 100
+    ANNOTATION_LIMIT = 200
 
     def __init__(self, **data_manager_kws: Any):
         """Initialize QuickGO fetcher.
@@ -198,7 +199,7 @@ class QuickGO_Fetcher(BaseDataFetcher):
         category: str,
         endpoint: str,
         method: Literal["concat", "stream_to_storage"] = "concat",
-        limit_per_page: int = DEFAULT_LIMIT,
+        limit_per_page: Optional[int] = None,
         max_records: Optional[int] = None,
         rate_limit_per_second: int = 5,
         max_concurrency: int = 10,
@@ -213,7 +214,9 @@ class QuickGO_Fetcher(BaseDataFetcher):
             method: ``"concat"`` returns a single QuickGOFetchedData.
                 ``"stream_to_storage"`` streams each batch to storage and
                 returns the output file Path.
-            limit_per_page: Records per request (default 200; annotation search max 200).
+            limit_per_page: Records per request. Defaults to 200 for annotations and
+                100 otherwise; the service rejects more than 200 annotations or 100
+                gene products per page.
             max_records: Total records to fetch. None means fetch all.
             rate_limit_per_second: Maximum request starts per second.
             max_concurrency: Maximum requests in flight (default 10).
@@ -237,6 +240,9 @@ class QuickGO_Fetcher(BaseDataFetcher):
             raise ValueError(
                 "stream_to_storage requires storage_path in QuickGO_Fetcher constructor"
             )
+
+        if limit_per_page is None:
+            limit_per_page = self.ANNOTATION_LIMIT if category == "annotation" else self.DEFAULT_LIMIT
 
         # Validate and build URL
         kwargs["limit"] = limit_per_page

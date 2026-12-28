@@ -1,6 +1,6 @@
 """BioMart fetched data and data manager classes."""
 
-from biodbs.data._base import BaseFetchedData, BaseDBManager
+from biodbs.data._base import BaseFetchedData, plain_strings, BaseDBManager
 from typing import Literal, Optional, List, Dict, Any
 import pandas as pd
 import polars as pl
@@ -85,7 +85,7 @@ class BioMartRegistryData(BaseFetchedData):
     def as_dataframe(self, engine: Literal["pandas", "polars"] = "pandas"):
         """Convert to DataFrame."""
         if engine == "polars":
-            return pl.from_pandas(self._df)
+            return pl.from_pandas(plain_strings(self._df))
         return self._df
 
     def as_dict(self) -> List[Dict[str, Any]]:
@@ -161,7 +161,7 @@ class BioMartDatasetsData(BaseFetchedData):
     def as_dataframe(self, engine: Literal["pandas", "polars"] = "pandas"):
         """Convert to DataFrame."""
         if engine == "polars":
-            return pl.from_pandas(self._df)
+            return pl.from_pandas(plain_strings(self._df))
         return self._df
 
     def as_dict(self) -> List[Dict[str, Any]]:
@@ -382,7 +382,7 @@ class BioMartQueryData(BaseFetchedData):
     def as_dataframe(self, engine: Literal["pandas", "polars"] = "pandas"):
         """Convert to DataFrame."""
         if engine == "polars":
-            return pl.from_pandas(self._df)
+            return pl.from_pandas(plain_strings(self._df))
         return self._df
 
     def as_dict(self, columns: Optional[List[str]] = None) -> List[Dict[str, Any]]:

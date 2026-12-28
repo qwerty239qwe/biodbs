@@ -7,6 +7,7 @@ import pandas as pd
 import pytest
 
 import biodbs
+from biodbs.data._base import plain_strings
 from biodbs import translate
 from biodbs._funcs.translate import chem, genes, proteins
 from biodbs.translate import ChemicalMapper, GeneMapper, ProteinMapper, TranslationDatabase
@@ -113,8 +114,8 @@ def test_chemical_wrappers_keep_legacy_outputs(chemical_services, return_dict):
         assert forward == {"CHEMBL25": 2244}
         assert reverse == {"2244": "CHEMBL25"}
     else:
-        pd.testing.assert_frame_equal(forward, pd.DataFrame({"chembl_id": ["CHEMBL25"] * 2, "pubchem_cid": [2244] * 2}))
-        pd.testing.assert_frame_equal(reverse, pd.DataFrame({"pubchem_cid": ["2244"] * 2, "chembl_id": ["CHEMBL25"] * 2}))
+        pd.testing.assert_frame_equal(forward, plain_strings(pd.DataFrame({"chembl_id": ["CHEMBL25"] * 2, "pubchem_cid": [2244] * 2})))
+        pd.testing.assert_frame_equal(reverse, plain_strings(pd.DataFrame({"pubchem_cid": ["2244"] * 2, "chembl_id": ["CHEMBL25"] * 2})))
 
 
 @pytest.mark.parametrize("wrapper,columns", [
@@ -148,7 +149,7 @@ def test_missing_chembl_structure_is_not_a_cid(chemical_services):
     (genes, ["hsa:7157"], "kegg_gene", "entrez_id", "hsa", "ncbi-geneid"),
 ])
 def test_kegg_main_and_legacy_share_conversion(module, ids, source, target, native_source, native_target, monkeypatch):
-    expected = pd.DataFrame({"source_id": ids, "target_id": [native_target + ":123"]})
+    expected = plain_strings(pd.DataFrame({"source_id": ids, "target_id": [native_target + ":123"]}))
     convert = Mock(return_value=SimpleNamespace(as_dataframe=lambda: expected.copy()))
     monkeypatch.setattr(module, "kegg_conv", convert)
     main = module.translate_chemical_ids if module is chem else module.translate_gene_ids
@@ -193,7 +194,7 @@ def test_explicit_chemical_backend_does_not_silently_fallback(database, chemical
 
 
 def test_gene_kegg_enum_and_mouse_mapper(monkeypatch):
-    frame = pd.DataFrame({"source_id": ["mmu:22059"], "target_id": ["ncbi-geneid:22059"]})
+    frame = plain_strings(pd.DataFrame({"source_id": ["mmu:22059"], "target_id": ["ncbi-geneid:22059"]}))
     convert = Mock(return_value=SimpleNamespace(as_dataframe=lambda: frame))
     monkeypatch.setattr(genes, "kegg_conv", convert)
     mapper = GeneMapper(TranslationDatabase.KEGG, "mouse")
@@ -246,7 +247,7 @@ def test_multitarget_protein_all_matches(monkeypatch):
 
 
 def test_default_taxon_mapper_uses_online_ncbi_without_taxdump_download(monkeypatch):
-    fetcher = Mock()
+    fetcher = Mock(spec=["taxonomy_name_to_id", "download_taxdump"])
     fetcher.taxonomy_name_to_id.return_value = {"Escherichia coli": 562}
     constructor = Mock(return_value=fetcher)
     monkeypatch.setattr("biodbs.fetch.NCBI.NCBI_Fetcher", constructor)
@@ -313,3 +314,21 @@ def test_all_matches_does_not_change_multitarget_dataframe_contract(monkeypatch)
         proteins.translate_protein_ids(*args),
         proteins.translate_protein_ids(*args, all_matches=True),
     )
+
+
+@pytest.mark.parametrize("module,ids,source,target,sent,hit", [
+    (chem, ["C00022"], "kegg_compound", "pubchem_sid", ["cpd:C00022"], "pubchem:3324"),
+    (chem, ["3324"], "pubchem_sid", "kegg_compound", ["pubchem:3324"], "cpd:C00022"),
+    (genes, ["7157"], "entrez_id", "kegg_gene", ["ncbi-geneid:7157"], "hsa:7157"),
+    (genes, ["7157"], "kegg_gene", "entrez_id", ["hsa:7157"], "ncbi-geneid:7157"),
+    (genes, ["uniprot:P04637"], "uniprot_id", "kegg_gene", ["up:P04637"], "hsa:7157"),
+    (genes, ["P04637", "up:P04637"], "uniprot_id", "kegg_gene", ["up:P04637"], "hsa:7157"),
+])
+def test_kegg_accepts_plain_ids_and_keys_results_by_caller_input(module, ids, source, target, sent, hit, monkeypatch):
+    frame = pd.DataFrame({"source_id": sent, "target_id": [hit]})
+    convert = Mock(return_value=SimpleNamespace(as_dataframe=lambda: frame))
+    monkeypatch.setattr(module, "kegg_conv", convert)
+    main = module.translate_chemical_ids if module is chem else module.translate_gene_ids
+
+    assert main(ids, source, target, database="kegg", return_dict=True) == dict.fromkeys(ids, hit)
+    assert convert.call_args.kwargs["source"] == sent

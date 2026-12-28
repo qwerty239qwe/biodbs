@@ -4,6 +4,7 @@ from typing import Dict, Any, List, Optional, Union
 from pathlib import Path
 import logging
 import os
+import warnings
 
 from biodbs.fetch._base import BaseAPIConfig, NameSpace, BaseDataFetcher
 from biodbs.fetch._download import download_binary
@@ -180,6 +181,7 @@ class NCBI_Fetcher(BaseDataFetcher):
         page_size: int = 100,
         query: Optional[str] = None,
         types: Optional[List[str]] = None,
+        products: bool = False,
     ) -> NCBIGeneFetchedData:
         """Get gene data reports by NCBI Gene IDs.
 
@@ -189,6 +191,8 @@ class NCBI_Fetcher(BaseDataFetcher):
             page_size: Results per page (max 1000).
             query: Additional search query.
             types: Gene type filter (e.g., ["PROTEIN_CODING"]).
+            products: Read product reports, which list transcripts and proteins but
+                omit cross-references such as Ensembl IDs.
 
         Returns:
             NCBIGeneFetchedData with gene reports.
@@ -214,7 +218,7 @@ class NCBI_Fetcher(BaseDataFetcher):
         if types:
             params["types"] = types
 
-        return self._get_gene_reports(endpoint, params, gene_ids)
+        return self._get_gene_reports(endpoint, params, gene_ids, products)
 
     def get_genes_by_symbol(
         self,
@@ -222,6 +226,7 @@ class NCBI_Fetcher(BaseDataFetcher):
         taxon: Union[int, str] = "human",
         returned_content: Optional[str] = None,
         page_size: int = 100,
+        products: bool = False,
     ) -> NCBIGeneFetchedData:
         """Get gene data reports by gene symbols and taxon.
 
@@ -230,6 +235,8 @@ class NCBI_Fetcher(BaseDataFetcher):
             taxon: Taxon ID, common name, or scientific name.
             returned_content: Content type.
             page_size: Results per page.
+            products: Read product reports, which list transcripts and proteins but
+                omit cross-references such as Ensembl IDs.
 
         Returns:
             NCBIGeneFetchedData with gene reports.
@@ -252,13 +259,14 @@ class NCBI_Fetcher(BaseDataFetcher):
         if returned_content:
             params["returned_content"] = returned_content
 
-        return self._get_gene_reports(endpoint, params, symbols)
+        return self._get_gene_reports(endpoint, params, symbols, products)
 
     def get_genes_by_accession(
         self,
         accessions: List[str],
         returned_content: Optional[str] = None,
         page_size: int = 100,
+        products: bool = False,
     ) -> NCBIGeneFetchedData:
         """Get gene data reports by RefSeq accessions.
 
@@ -266,6 +274,8 @@ class NCBI_Fetcher(BaseDataFetcher):
             accessions: List of RefSeq accessions (e.g., ["NM_000546.6"]).
             returned_content: Content type.
             page_size: Results per page.
+            products: Read product reports, which list transcripts and proteins but
+                omit cross-references such as Ensembl IDs.
 
         Returns:
             NCBIGeneFetchedData with gene reports.
@@ -280,10 +290,12 @@ class NCBI_Fetcher(BaseDataFetcher):
         if returned_content:
             params["returned_content"] = returned_content
 
-        return self._get_gene_reports(endpoint, params, accessions)
+        return self._get_gene_reports(endpoint, params, accessions, products)
 
-    def _get_gene_reports(self, endpoint, params, query_ids):
+    def _get_gene_reports(self, endpoint, params, query_ids, products=False):
         """Read every page for explicit-ID queries without losing total counts."""
+        if products:
+            endpoint = endpoint.replace("dataset_report", "product_report")
         data = self._make_request(endpoint, params=params)
         reports = list(data.get("reports", []))
         warnings = list(data.get("warnings", []))
@@ -587,14 +599,37 @@ class NCBI_Fetcher(BaseDataFetcher):
 
         Returns:
             Mapping of each resolved name to its taxid. Names with no hit are omitted.
+            Names shared by several taxa (*Bacillus* is a bacterium and an insect) are
+            also omitted, with a warning listing the candidate taxids.
         """
         resolved: Dict[str, int] = {}
+        for name, taxids in self.taxonomy_name_candidates(names).items():
+            if len(taxids) == 1:
+                resolved[name] = taxids[0]
+            else:
+                warnings.warn(
+                    f"{name!r} is the name of several NCBI taxa {taxids}; left unresolved.", stacklevel=2
+                )
+        return resolved
+
+    def taxonomy_name_candidates(self, names: List[str]) -> Dict[str, List[int]]:
+        """Find every NCBI taxid (up to 20) that has each scientific name.
+
+        Args:
+            names: Scientific names, e.g. ``["Bacillus"]``.
+
+        Returns:
+            Mapping of each name to its taxids. Names with no hit are omitted.
+        """
+        found: Dict[str, List[int]] = {}
         for name in names:
+            # Quoted, or Entrez reads the brackets in "[Clostridium] scindens" as a field tag.
+            quoted = name.replace('"', " ")
             params = {
                 "db": "taxonomy",
-                "term": f"{name}[Scientific Name]",
+                "term": f'"{quoted}"[Scientific Name]',
                 "retmode": "json",
-                "retmax": "1",
+                "retmax": "20",
             }
             if self._api_config.has_api_key:
                 params["api_key"] = self._api_config._api_key
@@ -608,8 +643,8 @@ class NCBI_Fetcher(BaseDataFetcher):
                 raise_for_status(response, "NCBI", url=self._ESEARCH_URL)
             idlist = response.json().get("esearchresult", {}).get("idlist", [])
             if idlist:
-                resolved[name] = int(idlist[0])
-        return resolved
+                found[name] = [int(taxid) for taxid in idlist]
+        return found
 
 
 if __name__ == "__main__":

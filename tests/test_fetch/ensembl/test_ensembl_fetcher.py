@@ -84,7 +84,7 @@ class TestSequence:
         data = fetcher.get_sequence("ENST00000269305", sequence_type="cds")
         assert data.text is not None
         assert len(data.text) > 0
-        # CDS should start with ATG (in FASTA format)
+        assert data.text.startswith(">")  # FASTA, not a cached JSON response
         assert "ATG" in data.text
 
     @pytest.mark.integration

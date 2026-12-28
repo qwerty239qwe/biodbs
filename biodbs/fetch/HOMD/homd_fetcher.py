@@ -22,7 +22,7 @@ get_rate_limiter().set_rate(_HOST, 3)
 # 16S rRNA RefSeq releases are published per source on separate hosts.
 _REFSEQ_SOURCES = {
     "homd": ("HOMD", "https://www.homd.org/ftp/"),
-    "momd": ("MOMD", "https://www.momd.org/ftp/"),
+    "momd": ("MOMD", "https://momd.org/ftp/"),
 }
 
 

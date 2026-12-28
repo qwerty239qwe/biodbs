@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import asdict, dataclass
 from typing import Iterable
 
 import pandas as pd
+
+from biodbs.data._base import plain_strings
 
 MAPPING_COLUMNS = [
     "query",
@@ -28,8 +31,8 @@ class TaxonRecord:
     hub_taxid: int | None = None
     canonical_name: str | None = None
     rank: str | None = None
-    name_status: str = "unmatched"       # accepted / synonym / unmatched
-    match_type: str = "none"             # taxdump / ncbi / gtdb-crosswalk / none
+    name_status: str = "unmatched"       # accepted / synonym / doubtful / fuzzy / unmatched
+    match_type: str = "none"             # taxdump / ncbi / gtdb-crosswalk / ambiguous / none
     lineage: str | None = None
 
 
@@ -39,10 +42,15 @@ class TaxonomyMapper:
     Args:
         taxdump: optional loaded :class:`NCBITaxonomy` for offline bulk resolution.
         ncbi_fetcher: optional object exposing ``taxonomy_name_to_id`` for online
-            fallback (typically ``biodbs.fetch.NCBI.NCBI_Fetcher``).
+            fallback (typically ``biodbs.fetch.NCBI.NCBI_Fetcher``). If it also exposes
+            ``taxonomy_name_candidates``, names shared by several taxa are flagged.
         gbif_fetcher: optional object exposing ``match_name`` for canonical names.
         gtdb_crosswalk: optional ``{gtdb_species_name: ncbi_taxid}`` for lineage joins.
         use_gbif: set False to skip canonical-name enrichment.
+
+    A name shared by several NCBI taxa is never guessed: ``hub_taxid`` stays empty,
+    ``match_type`` is ``"ambiguous"``, and a warning lists the candidate taxids.
+    A GBIF spelling suggestion has ``name_status`` ``"fuzzy"``.
     """
 
     def __init__(
@@ -66,14 +74,10 @@ class TaxonomyMapper:
         if source == "gtdb" and name in self.gtdb_crosswalk:
             record.hub_taxid = self.gtdb_crosswalk[name]
             record.match_type = "gtdb-crosswalk"
-        elif self.taxdump is not None and self.taxdump.taxid_for_name(name) is not None:
-            record.hub_taxid = self.taxdump.taxid_for_name(name)
-            record.match_type = "taxdump"
-        elif self.ncbi_fetcher is not None:
-            hit = self.ncbi_fetcher.taxonomy_name_to_id([name]).get(name)
-            if hit is not None:
-                record.hub_taxid = hit
-                record.match_type = "ncbi"
+        elif taxids := self._taxdump_taxids(name):
+            self._set_taxid(record, taxids, "taxdump")
+        elif taxids := self._ncbi_taxids(name):
+            self._set_taxid(record, taxids, "ncbi")
 
         # 2. rank + lineage from taxdump when available
         if record.hub_taxid is not None and self.taxdump is not None:
@@ -85,16 +89,21 @@ class TaxonomyMapper:
         # 3. canonical name + accepted/synonym status from GBIF
         if self.use_gbif and self.gbif_fetcher is not None:
             match = self.gbif_fetcher.match_name(name)
-            if match.canonical_name:
-                record.canonical_name = match.canonical_name
+            # HIGHERRANK only recognised the genus or above. A FUZZY suggestion is no
+            # help once NCBI knows the exact name: it may be a different species.
+            fuzzy = match.match_type == "FUZZY"
+            if match.canonical_name and match.match_type != "HIGHERRANK" and not (fuzzy and record.hub_taxid):
+                record.canonical_name = getattr(match, "accepted_name", None) or match.canonical_name
                 record.rank = record.rank or (match.rank.lower() if match.rank else None)
-                if match.status == "ACCEPTED":
-                    record.name_status = "accepted"
-                elif match.is_synonym or match.status == "SYNONYM":
+                if fuzzy:
+                    record.name_status = "fuzzy"
+                elif match.is_synonym or "SYNONYM" in (match.status or ""):
                     record.name_status = "synonym"
+                elif match.status in ("ACCEPTED", "DOUBTFUL"):
+                    record.name_status = match.status.lower()
 
         # Classify offline matches against the taxdump's scientific name.
-        if record.name_status == "unmatched" and record.match_type == "taxdump":
+        if record.name_status in ("unmatched", "doubtful") and record.match_type == "taxdump":
             scientific_name = self.taxdump.name(record.hub_taxid)
             if scientific_name:
                 record.name_status = (
@@ -103,6 +112,31 @@ class TaxonomyMapper:
             record.canonical_name = record.canonical_name or scientific_name
 
         return record
+
+    def _taxdump_taxids(self, name: str) -> list[int]:
+        if self.taxdump is None:
+            return []
+        if hasattr(self.taxdump, "taxids_for_name"):
+            return self.taxdump.taxids_for_name(name)
+        taxid = self.taxdump.taxid_for_name(name)
+        return [] if taxid is None else [taxid]
+
+    def _ncbi_taxids(self, name: str) -> list[int]:
+        if self.ncbi_fetcher is None:
+            return []
+        if hasattr(self.ncbi_fetcher, "taxonomy_name_candidates"):
+            return self.ncbi_fetcher.taxonomy_name_candidates([name]).get(name, [])
+        taxid = self.ncbi_fetcher.taxonomy_name_to_id([name]).get(name)
+        return [] if taxid is None else [taxid]
+
+    @staticmethod
+    def _set_taxid(record: TaxonRecord, taxids: list[int], match_type: str) -> None:
+        if len(taxids) == 1:
+            record.hub_taxid, record.match_type = taxids[0], match_type
+        else:
+            record.match_type = "ambiguous"
+            warnings.warn(f"{record.query!r} is the name of several NCBI taxa {taxids}; left unresolved.",
+                          stacklevel=3)
 
     def map_names(self, names: Iterable[str], source: str = "name") -> pd.DataFrame:
         records = [self.resolve(name, source=source) for name in names]
@@ -126,7 +160,7 @@ class TaxonomyMapper:
     @staticmethod
     def _to_frame(records: list[TaxonRecord]) -> pd.DataFrame:
         frame = pd.DataFrame([asdict(r) for r in records])
-        return frame.reindex(columns=MAPPING_COLUMNS)
+        return plain_strings(frame.reindex(columns=MAPPING_COLUMNS))
 
 
 def merge_on_hub(

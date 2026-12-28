@@ -42,7 +42,7 @@ def test_taxonomic_translation_empty_input_keeps_mapping_schema():
 
 
 def test_taxonomic_translation_uses_configured_fetcher():
-    ncbi = Mock()
+    ncbi = Mock(spec=["taxonomy_name_to_id"])
     ncbi.taxonomy_name_to_id.return_value = {"Bacteroides fragilis": 817}
     result = translate_taxon_names(
         ["Bacteroides fragilis"], mapper=TaxonomyMapper(ncbi_fetcher=ncbi)
@@ -61,7 +61,7 @@ def test_taxonomic_translation_passes_gtdb_source_to_mapper():
 
 
 def test_taxonomic_translation_propagates_fetcher_errors():
-    ncbi = Mock()
+    ncbi = Mock(spec=["taxonomy_name_to_id"])
     ncbi.taxonomy_name_to_id.side_effect = TimeoutError("NCBI unavailable")
     with pytest.raises(TimeoutError, match="NCBI unavailable"):
         translate_taxon_names(["Escherichia coli"], mapper=TaxonomyMapper(ncbi_fetcher=ncbi))

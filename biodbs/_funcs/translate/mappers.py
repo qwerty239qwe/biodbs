@@ -2,7 +2,15 @@
 
 from dataclasses import dataclass
 
+import pandas as pd
+
 from biodbs._funcs._species import Species
+from biodbs.data._base import plain_strings
+
+
+def _finish(result):
+    """Keep None for missing IDs in DataFrames on every supported pandas version."""
+    return plain_strings(result) if isinstance(result, pd.DataFrame) else result
 
 
 @dataclass(frozen=True)
@@ -20,9 +28,9 @@ class GeneMapper:
         """Translate using this mapper's backend and species."""
         from biodbs._funcs.translate.genes import _translate_gene_ids
 
-        return _translate_gene_ids(
+        return _finish(_translate_gene_ids(
             ids, from_type, to_type, self.species, self.database, return_dict, bulk=bulk
-        )
+        ))
 
 
 @dataclass(frozen=True)
@@ -40,9 +48,9 @@ class ChemicalMapper:
         """Translate using this mapper's routing policy."""
         from biodbs._funcs.translate.chem import _translate_chemical_ids
 
-        return _translate_chemical_ids(
+        return _finish(_translate_chemical_ids(
             ids, from_type, to_type, return_dict, database=self.database, bulk=bulk
-        )
+        ))
 
 
 @dataclass(frozen=True)
@@ -60,7 +68,7 @@ class ProteinMapper:
         """Translate using this mapper's organism and review filter."""
         from biodbs._funcs.translate.proteins import _translate_protein_ids
 
-        return _translate_protein_ids(
+        return _finish(_translate_protein_ids(
             ids, from_type, to_type, self.organism, return_dict,
             reviewed_only=self.reviewed_only, all_matches=all_matches,
-        )
+        ))

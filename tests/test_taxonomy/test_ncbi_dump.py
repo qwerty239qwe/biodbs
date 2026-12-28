@@ -1,6 +1,8 @@
 import tarfile
 from pathlib import Path
 
+import pytest
+
 from biodbs._funcs.taxonomy.ncbi_dump import load_taxdump
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -51,3 +53,30 @@ def test_load_taxdump_from_tar_archive(tmp_path):
     assert tax.rank(562) == "species"
     assert tax.taxid_for_name("bacillus coli") == 562  # synonym, case-insensitive
     assert tax.resolve(999999) == 562  # merged id
+
+
+def _names(tmp_path, *rows):
+    (tmp_path / "names.dmp").write_text("".join(
+        f"{taxid}\t|\t{name}\t|\t\t|\t{name_class}\t|\n" for taxid, name, name_class in rows
+    ))
+    return load_taxdump(tmp_path)
+
+
+def test_scientific_name_beats_another_taxons_common_name(tmp_path):
+    tax = _names(tmp_path, (10, "Other", "scientific name"), (10, "Shared", "common name"),
+                 (20, "Shared", "scientific name"), (30, "Shared", "synonym"))
+    assert tax.taxid_for_name("shared") == 20
+    assert tax.taxids_for_name("shared") == [20]
+
+
+@pytest.mark.parametrize("name_class", ["scientific name", "common name"])
+def test_name_shared_at_the_same_level_has_no_single_taxid(tmp_path, name_class):
+    tax = _names(tmp_path, *((taxid, "Ctenophora", name_class) for taxid in (10197, 516519, 1003038)))
+    assert tax.taxid_for_name("Ctenophora") is None
+    assert tax.taxids_for_name("Ctenophora") == [10197, 516519, 1003038]
+
+
+def test_scientific_name_resolves_an_earlier_common_name_conflict(tmp_path):
+    tax = _names(tmp_path, (10, "Shared", "common name"), (20, "Shared", "common name"),
+                 (30, "Shared", "scientific name"))
+    assert tax.taxids_for_name("shared") == [30]

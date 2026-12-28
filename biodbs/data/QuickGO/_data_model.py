@@ -497,6 +497,8 @@ class QuickGOModel(BaseModel):
                 raise ValueError("slim endpoint requires 'slimsToIds' parameter")
 
         elif cat == QuickGOCategory.geneproduct:
+            if self.endpoint == "search" and self.limit is not None and self.limit > 100:
+                raise ValueError("gene product search limit cannot exceed 100")
             # Gene product search requires query
             if self.endpoint == "search" and not self.query:
                 raise ValueError("Gene product search requires 'query' parameter")

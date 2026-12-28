@@ -117,6 +117,8 @@ class Ensembl_Fetcher(BaseDataFetcher):
             headers["Content-Type"] = "application/json"
             response = get_http_session().post(url, json=request_body, params=query_params, headers=headers, timeout=30)
         else:
+            # Ensembl's cache ignores Accept and returns whichever format was stored last.
+            headers["Content-Type"] = headers["Accept"]
             response = get_http_session().get(url, params=query_params, headers=headers, timeout=30)
 
         return response

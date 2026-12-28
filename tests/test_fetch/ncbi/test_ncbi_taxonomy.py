@@ -69,3 +69,28 @@ def test_taxonomy_name_to_id_includes_api_key_param(monkeypatch):
     monkeypatch.delenv("NCBI_API_KEY", raising=False)
     NCBI_Fetcher().taxonomy_name_to_id(["Escherichia coli"])
     assert "api_key" not in captured_params[-1]
+
+
+def test_taxonomy_names_are_quoted_so_brackets_are_not_field_tags(monkeypatch):
+    terms = []
+    monkeypatch.setattr(
+        "biodbs.fetch.NCBI.ncbi_fetcher.request_with_retry",
+        lambda params=None, **kwargs: terms.append(params["term"]) or _Resp(["29347"]),
+    )
+
+    result = NCBI_Fetcher().taxonomy_name_to_id(["[Clostridium] scindens"])
+
+    assert result == {"[Clostridium] scindens": 29347}
+    assert terms == ['"[Clostridium] scindens"[Scientific Name]']
+
+
+def test_ambiguous_taxonomy_name_is_omitted_with_a_warning(monkeypatch):
+    monkeypatch.setattr(
+        "biodbs.fetch.NCBI.ncbi_fetcher.request_with_retry",
+        lambda params=None, **kwargs: _Resp(["55087", "1386"] if "Bacillus" in params["term"] else ["562"]),
+    )
+    fetcher = NCBI_Fetcher()
+
+    with pytest.warns(UserWarning, match="Bacillus.*55087.*1386"):
+        assert fetcher.taxonomy_name_to_id(["Bacillus", "Escherichia coli"]) == {"Escherichia coli": 562}
+    assert fetcher.taxonomy_name_candidates(["Bacillus"]) == {"Bacillus": [55087, 1386]}

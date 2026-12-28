@@ -58,8 +58,8 @@ class NCBIGeneFetchedData(BaseFetchedData):
         """Parse gene report data into GeneReport objects."""
         genes = []
         for report in reports:
-            # Handle nested structure where 'gene' key contains the data
-            gene_data = report.get("gene", report)
+            # Dataset reports nest the data under 'gene', product reports under 'product'
+            gene_data = report.get("gene") or report.get("product") or report
             try:
                 genes.append(GeneReport(**gene_data))
             except Exception:

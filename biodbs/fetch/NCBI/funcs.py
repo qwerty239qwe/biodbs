@@ -1,6 +1,7 @@
 """Convenience functions for NCBI Datasets API."""
 
 from pathlib import Path
+from types import SimpleNamespace
 from typing import List, Dict, Union, Optional
 import pandas as pd
 
@@ -196,6 +197,15 @@ def _ensembl_ids_to_ncbi(ensembl_ids: List[str]) -> Dict[str, int]:
     return result
 
 
+_REFSEQ_MRNA_TYPES = ("refseq_accession", "refseq_mrna", "refseq")
+_REFSEQ_TYPES = (*_REFSEQ_MRNA_TYPES, "refseq_protein")
+
+
+def _protein_accession(transcript):
+    protein = transcript.protein or {}
+    return protein.get("accession_version") or protein.get("accessionVersion")
+
+
 def _extract_to_val(gene, to_type: str):
     """Extract the target field value from a GeneReport."""
     if to_type in ("symbol", "gene_symbol"):
@@ -206,20 +216,19 @@ def _extract_to_val(gene, to_type: str):
         return gene.ensembl_gene_ids[0] if gene.ensembl_gene_ids else None
     if to_type in ("uniprot", "swiss_prot", "uniprot_id"):
         return gene.swiss_prot_accessions[0] if gene.swiss_prot_accessions else None
-    if to_type == "refseq_protein":
-        proteins = [(t.protein or {}).get("accession_version") or
-                    (t.protein or {}).get("accessionVersion") for t in gene.transcripts or []]
-        proteins = [accession for accession in proteins if accession]
-        return next((accession for accession in proteins if accession.startswith("NP_")),
-                    proteins[0] if proteins else None)
-    if to_type in ("refseq_accession", "refseq_mrna", "refseq"):
-        if gene.transcripts:
-            # Prefer NM_ mRNA transcripts
-            for t in gene.transcripts:
-                if t.accession_version and t.accession_version.startswith("NM_"):
-                    return t.accession_version
-            return gene.transcripts[0].accession_version
-        return None
+    if to_type in _REFSEQ_TYPES:
+        # NCBI lists transcripts in no useful order: prefer its representative
+        # (MANE Select or RefSeq Select), then curated NM_/NP_ over predicted records.
+        transcripts = sorted(
+            gene.transcripts or [],
+            key=lambda t: not (getattr(t, "select_category", None) or "").endswith("_SELECT"),
+        )
+        if to_type == "refseq_protein":
+            prefix, accessions = "NP_", [_protein_accession(t) for t in transcripts]
+        else:
+            prefix, accessions = "NM_", [t.accession_version for t in transcripts]
+        accessions = [accession for accession in accessions if accession]
+        return next((a for a in accessions if a.startswith(prefix)), accessions[0] if accessions else None)
     raise ValueError(f"Unsupported to_type: {to_type}")
 
 
@@ -238,6 +247,8 @@ def ncbi_translate_gene_ids(
         - entrez_id / gene_id: NCBI Gene ID (e.g., "7157")
         - ensembl_gene_id: Ensembl stable gene ID (e.g., "ENSG00000141510")
         - refseq_accession / refseq_mrna: RefSeq accession (e.g., "NM_000546.6")
+        - refseq_protein: RefSeq protein (e.g., "NP_000537.3")
+          Genes map to their MANE/RefSeq Select transcript or protein when there is one.
         - uniprot / uniprot_id: UniProt / Swiss-Prot accession (output only)
 
     Args:
@@ -264,6 +275,8 @@ def ncbi_translate_gene_ids(
     # Normalize type names
     from_type = from_type.lower().replace("-", "_")
     to_type = to_type.lower().replace("-", "_")
+    # Only product reports list transcripts and proteins.
+    report = {"products": True} if to_type in _REFSEQ_TYPES else {}
 
     # ── Ensembl Gene ID as from_type ─────────────────────────────────────────
     # The NCBI Datasets API has no direct Ensembl-input endpoint; we resolve
@@ -275,7 +288,7 @@ def ncbi_translate_gene_ids(
         if not int_ids:
             empty = pd.DataFrame(columns=[from_type, to_type])
             return {} if return_dict else empty
-        genes = fetcher.get_genes_by_id(int_ids)
+        genes = fetcher.get_genes_by_id(int_ids, **report)
         results = []
         for gene in genes.genes:
             from_val = ncbi_to_ensembl.get(gene.gene_id)
@@ -292,27 +305,24 @@ def ncbi_translate_gene_ids(
 
     # ── Standard paths ────────────────────────────────────────────────────────
     if from_type in ("symbol", "gene_symbol"):
-        genes = fetcher.get_genes_by_symbol(ids, taxon=taxon)
+        genes = fetcher.get_genes_by_symbol(ids, taxon=taxon, **report)
     elif from_type in ("entrez_id", "gene_id", "ncbi_gene_id"):
         int_ids = [int(i) for i in ids]
-        genes = fetcher.get_genes_by_id(int_ids)
+        genes = fetcher.get_genes_by_id(int_ids, **report)
     elif from_type in ("refseq_accession", "refseq_mrna", "refseq", "refseq_protein"):
         # Datasets reports do not identify which accession matched each gene.
         # Query each unique accession separately rather than guessing a batch association.
         results = []
         for qid in dict.fromkeys(ids):
-            genes = fetcher.get_genes_by_accession([qid])
+            genes = fetcher.get_genes_by_accession([qid], **report)
             for gene in genes.genes:
                 if gene.transcripts:
-                    accessions = set()
-                    for transcript in gene.transcripts:
-                        protein = transcript.protein or {}
-                        for accession in (transcript.accession_version,
-                                          protein.get("accession_version") or protein.get("accessionVersion")):
-                            if accession:
-                                accessions.add(accession.split(".")[0])
-                    if qid.split(".")[0] not in accessions:
+                    matched = [t for t in gene.transcripts if qid.split(".")[0] in
+                               {(a or "").split(".")[0] for a in (t.accession_version, _protein_accession(t))}]
+                    if not matched:
                         continue
+                    if report:  # a transcript maps to its own protein, not the gene's representative
+                        gene = SimpleNamespace(transcripts=matched)
                 results.append({from_type: qid, to_type: _extract_to_val(gene, to_type)})
         if return_dict:
             return {r[from_type]: r[to_type] for r in results if r[to_type]}

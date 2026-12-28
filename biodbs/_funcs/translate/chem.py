@@ -17,6 +17,7 @@ from biodbs.fetch.ChEMBL.funcs import chembl_get_molecule, chembl_search_molecul
 from biodbs.exceptions import APIError, APIRateLimitError, APIServerError, APITimeoutError
 from biodbs._funcs.translate.mappers import ChemicalMapper
 from biodbs._funcs.translate._kegg import convert_kegg
+from biodbs.data._base import plain_strings
 
 logger = logging.getLogger(__name__)
 _EXPECTED_TRANSLATION_ERRORS = (
@@ -375,4 +376,4 @@ def translate_pubchem_to_chembl(
         return result
     # Keep the legacy column order and the original input values (including strings).
     result["cid"] = cids
-    return result.loc[:, ["cid", "chembl_id"]].rename(columns={"cid": "pubchem_cid"})
+    return plain_strings(result.loc[:, ["cid", "chembl_id"]].rename(columns={"cid": "pubchem_cid"}))

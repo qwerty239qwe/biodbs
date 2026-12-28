@@ -10,6 +10,7 @@ from biodbs.fetch.uniprot.funcs import (
     uniprot_to_gene,
     uniprot_map_ids,
 )
+from biodbs.data._base import plain_strings
 from biodbs.exceptions import APIError
 from biodbs._funcs.translate.mappers import ProteinMapper
 
@@ -312,7 +313,7 @@ def translate_gene_to_uniprot(
         return mapping
 
     records = [{"gene_name": k, "uniprot_accession": v} for k, v in mapping.items()]
-    return pd.DataFrame(records)
+    return plain_strings(pd.DataFrame(records))
 
 
 def translate_uniprot_to_gene(
@@ -341,7 +342,7 @@ def translate_uniprot_to_gene(
         return mapping
 
     records = [{"uniprot_accession": k, "gene_name": v} for k, v in mapping.items()]
-    return pd.DataFrame(records)
+    return plain_strings(pd.DataFrame(records))
 
 
 def translate_uniprot_to_pdb(
@@ -381,7 +382,7 @@ def translate_uniprot_to_pdb(
         else:
             records.append({"uniprot_accession": acc, "pdb_id": None})
 
-    return pd.DataFrame(records)
+    return plain_strings(pd.DataFrame(records))
 
 
 def translate_uniprot_to_ensembl(
@@ -413,7 +414,7 @@ def translate_uniprot_to_ensembl(
     for acc, ensembl_id in mapping.items():
         records.append({"uniprot_accession": acc, "ensembl_id": ensembl_id})
 
-    return pd.DataFrame(records)
+    return plain_strings(pd.DataFrame(records))
 
 
 def translate_uniprot_to_refseq(
@@ -451,4 +452,4 @@ def translate_uniprot_to_refseq(
         else:
             records.append({"uniprot_accession": acc, "refseq_id": None})
 
-    return pd.DataFrame(records)
+    return plain_strings(pd.DataFrame(records))

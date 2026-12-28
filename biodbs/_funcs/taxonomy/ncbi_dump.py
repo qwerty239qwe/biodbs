@@ -25,6 +25,7 @@ class NCBITaxonomy:
     parents: dict[int, int] = field(default_factory=dict)        # taxid -> parent taxid
     merged: dict[int, int] = field(default_factory=dict)         # old taxid -> new taxid
     name_to_taxid: dict[str, int] = field(default_factory=dict)  # lowercased name -> taxid
+    ambiguous_names: dict[str, list[int]] = field(default_factory=dict)  # names with several taxids
 
     def resolve(self, taxid: int) -> int:
         return self.merged.get(taxid, taxid)
@@ -38,8 +39,17 @@ class NCBITaxonomy:
     def parent(self, taxid: int) -> int | None:
         return self.parents.get(self.resolve(taxid))
 
+    def taxids_for_name(self, name: str) -> list[int]:
+        """Every taxid *name* could mean; scientific names win over synonyms and common names."""
+        key = name.strip().lower()
+        if key in self.ambiguous_names:
+            return list(self.ambiguous_names[key])
+        return [self.name_to_taxid[key]] if key in self.name_to_taxid else []
+
     def taxid_for_name(self, name: str) -> int | None:
-        return self.name_to_taxid.get(name.strip().lower())
+        """The taxid for *name*, or None when it is unknown or shared by several taxa."""
+        taxids = self.taxids_for_name(name)
+        return taxids[0] if len(taxids) == 1 else None
 
     def lineage(self, taxid: int) -> list[tuple[str, str]]:
         chain: list[tuple[str, str]] = []
@@ -71,10 +81,24 @@ def _feed_names(tax: NCBITaxonomy, lines: Iterable[str]) -> None:
         if len(cells) < 4:
             continue
         taxid, name_txt, name_class = int(cells[0]), cells[1], cells[3]
-        if name_class == "scientific name":
+        scientific = name_class == "scientific name"
+        if scientific:
             tax.names[taxid] = name_txt
         # index every name class (scientific + synonyms + equivalents) for lookup
-        tax.name_to_taxid.setdefault(name_txt.lower(), taxid)
+        key = name_txt.lower()
+        current = tax.name_to_taxid.setdefault(key, taxid)
+        if current == taxid:
+            if scientific:
+                tax.ambiguous_names.pop(key, None)
+            continue
+        current_scientific = tax.names.get(current, "").lower() == key
+        if scientific and not current_scientific:
+            tax.name_to_taxid[key] = taxid
+            tax.ambiguous_names.pop(key, None)
+        elif scientific == current_scientific:
+            taxids = tax.ambiguous_names.setdefault(key, [current])
+            if taxid not in taxids:
+                taxids.append(taxid)
 
 
 def _feed_merged(tax: NCBITaxonomy, lines: Iterable[str]) -> None:

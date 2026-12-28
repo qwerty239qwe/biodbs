@@ -131,3 +131,25 @@ def test_quickgo_get_all_streams_to_storage(monkeypatch, tmp_path):
 
     assert path.name == "quickgo_ontology_search.jsonl"
     assert path.exists()
+
+
+@pytest.mark.parametrize("category,extra,expected", [
+    ("geneproduct", {"query": "kinase"}, 100),
+    ("ontology", {"query": "kinase"}, 100),
+    ("annotation", {"goId": "GO:0006915"}, 200),
+])
+def test_get_all_default_page_size_fits_each_service(category, extra, expected, monkeypatch):
+    limits = []
+
+    def fake_page(self, url, params, endpoint, download_format=None):
+        limits.append(params["limit"])
+        return QuickGOFetchedData({"numberOfHits": 1, "results": [{"id": "x"}]}, endpoint=endpoint)
+
+    monkeypatch.setattr(QuickGO_Fetcher, "_fetch_page", fake_page)
+    QuickGO_Fetcher().get_all(category=category, endpoint="search", **extra)
+    assert limits == [expected]
+
+
+def test_geneproduct_page_size_above_service_limit_is_rejected_before_request():
+    with pytest.raises(ValueError, match="cannot exceed 100"):
+        QuickGO_Fetcher().get_all(category="geneproduct", endpoint="search", query="kinase", limit_per_page=101)

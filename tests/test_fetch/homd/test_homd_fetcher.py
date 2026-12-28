@@ -128,7 +128,7 @@ def test_list_16s_refseq_supports_momd(monkeypatch):
 
     fetcher.list_16s_refseq(version="5.1", source="momd")
 
-    assert seen == ["https://www.momd.org/ftp/16S_rRNA_refseq/MOMD_16S_rRNA_RefSeq/V5.1"]
+    assert seen == ["https://momd.org/ftp/16S_rRNA_refseq/MOMD_16S_rRNA_RefSeq/V5.1"]
     # the shared instance host must be left unchanged
     assert fetcher.ftp_url == "https://www.homd.org/ftp/"
 
