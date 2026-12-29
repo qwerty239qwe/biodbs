@@ -108,7 +108,7 @@ from biodbs.fetch import do_xref_mapping
 
 mapping = do_xref_mapping(
     ["DOID:162"],
-    target_db="MESH"
+    database="MESH"
 )
 ```
 

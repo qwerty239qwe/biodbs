@@ -65,6 +65,26 @@ results = fetcher.search_by_gene("TP53", organism=9606)
 mapping = fetcher.gene_to_uniprot(["TP53", "BRCA1", "EGFR"])
 ```
 
+## Naming an organism
+
+Every convenience function that takes an organism accepts any of these spellings, and converts it
+to the one its database expects:
+
+| Spelling | Example |
+|----------|---------|
+| Common name | `"mouse"` |
+| Scientific name | `"Mus musculus"` |
+| NCBI taxon ID | `10090` |
+| KEGG code | `"mmu"` |
+| `Species` member | `Species.MOUSE` |
+
+This covers human, mouse, rat, zebrafish, fly, worm, and yeast. Other organisms are
+passed on unchanged, so use the name or ID that the database itself knows.
+
+The argument is always available as `species`. Functions that call it `organism`,
+`taxon`, or `taxon_id` still accept that name too.
+Methods on the fetcher classes keep the argument names of the service they wrap.
+
 ## Data Containers
 
 All fetch operations return typed data containers that provide:

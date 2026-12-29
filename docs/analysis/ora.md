@@ -14,11 +14,11 @@ from biodbs.analysis import ora_kegg
 # Using Entrez IDs (default)
 result = ora_kegg(
     genes=["7157", "672", "675", "580", "581"],  # Entrez IDs
-    organism="hsa"
+    species="human"
 )
 
 # View significant pathways
-significant = result.significant_terms(alpha=0.05)
+significant = result.significant_terms(p_threshold=0.05)
 df = significant.as_dataframe()
 print(df[["term_id", "term_name", "p_value", "adjusted_p_value"]])
 ```
@@ -33,14 +33,14 @@ from biodbs.analysis import ora_kegg
 # Using gene symbols - automatic translation to Entrez
 result = ora_kegg(
     genes=["TP53", "BRCA1", "BRCA2", "ATM", "CHEK2"],
-    organism="hsa",
+    species="human",
     from_id_type="symbol"
 )
 
 # Using Ensembl IDs
 result = ora_kegg(
     genes=["ENSG00000141510", "ENSG00000012048"],
-    organism="hsa",
+    species="human",
     from_id_type="ensembl"
 )
 ```
@@ -50,7 +50,7 @@ result = ora_kegg(
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `genes` | List[str] | required | Genes to analyze |
-| `organism` | str | required | KEGG organism code (e.g., "hsa") |
+| `species` | Species, str or int | human | Common or scientific name, KEGG code, or NCBI taxon ID |
 | `from_id_type` | str | "entrez" | Input ID type (see below) |
 | `background` | Set[str] | None | Background gene set |
 | `min_overlap` | int | 3 | Minimum overlap required |
@@ -83,14 +83,14 @@ from biodbs.analysis import ora_go
 # Using UniProt IDs (default)
 result = ora_go(
     genes=["P04637", "P38398", "P51587"],  # UniProt IDs
-    taxon_id=9606,  # Human
+    species="human",
     aspect="biological_process"
 )
 
 # Using gene symbols - automatic translation
 result = ora_go(
     genes=["TP53", "BRCA1", "BRCA2"],
-    taxon_id=9606,
+    species="human",
     from_id_type="symbol"
 )
 ```
@@ -100,7 +100,7 @@ result = ora_go(
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `genes` | List[str] | required | Genes to analyze |
-| `taxon_id` | int | required | NCBI taxonomy ID |
+| `species` | Species, str or int | human | Common or scientific name, KEGG code, or NCBI taxon ID |
 | `from_id_type` | str | "uniprot" | Input ID type |
 | `aspect` | str | "biological_process" | GO aspect |
 
@@ -129,16 +129,10 @@ result = ora_reactome(
     species="Homo sapiens"
 )
 
-# View results - __repr__ shows summary
-print(result)
-# ReactomeFetchedData(847 pathways, 52 significant (FDR≤0.05), query=5 ids)
-#   Top: R-HSA-69620 'Cell Cycle Checkpoints' (FDR=1.23e-08)
-
-# Detailed summary
 print(result.summary())
 
 # Get significant pathways
-significant = result.significant_pathways(fdr_threshold=0.05)
+significant = result.significant_terms(p_threshold=0.05)
 df = significant.as_dataframe()
 ```
 
@@ -164,12 +158,12 @@ result = ora_reactome_local(
     background=background,
     species="Homo sapiens",
     correction_method="fdr_bh",  # Benjamini-Hochberg
-    min_size=5,
-    max_size=500
+    min_term_size=5,
+    max_term_size=500
 )
 
 print(result.summary())
-df = result.significant_terms(alpha=0.05).as_dataframe()
+df = result.significant_terms(p_threshold=0.05).as_dataframe()
 ```
 
 ### Parameters (ora_reactome)
@@ -194,8 +188,8 @@ df = result.significant_terms(alpha=0.05).as_dataframe()
 | `from_id_type` | str | "symbol" | Input ID type (symbol, ensembl, entrez, uniprot) |
 | `background` | Set[str] | None | Background gene set (None = all pathway genes) |
 | `correction_method` | str | "fdr_bh" | Multiple testing correction |
-| `min_size` | int | 5 | Minimum pathway size |
-| `max_size` | int | 500 | Maximum pathway size |
+| `min_term_size` | int | 5 | Minimum pathway size |
+| `max_term_size` | int | 500 | Maximum pathway size |
 | `use_cache` | bool | True | Cache pathway-gene mappings |
 
 ### Correction Methods
@@ -328,7 +322,7 @@ libraries = enrichr_get_libraries()
 ### ORAResult Object
 
 ```python
-result = ora_kegg(gene_list, organism="hsa")
+result = ora_kegg(gene_list, species="human")
 
 # Summary statistics
 print(result.summary())
@@ -340,8 +334,8 @@ print(f"Terms tested: {len(result)}")
 df = result.as_dataframe()
 
 # Significant terms only
-significant = result.significant_terms(alpha=0.05)
-significant = result.significant_terms(alpha=0.1, use_fdr=True)
+significant = result.significant_terms(p_threshold=0.05)
+significant = result.significant_terms(p_threshold=0.1, use_adjusted=True)
 ```
 
 ### DataFrame Columns
@@ -351,7 +345,7 @@ df = result.as_dataframe()
 
 # Available columns
 print(df.columns.tolist())
-# ['term_id', 'term_name', 'p_value', 'q_value',
+# ['term_id', 'term_name', 'p_value', 'adjusted_p_value',
 #  'overlap_count', 'term_size', 'overlap_genes', 'fold_enrichment']
 ```
 
@@ -368,16 +362,16 @@ deg_genes = ["TP53", "BRCA1", "BRCA2", "ATM", "CHEK2", "RAD51", "PALB2"]
 
 # KEGG enrichment
 kegg_result = ora_kegg(
-    gene_list=deg_genes,
-    organism="hsa",
-    id_type="symbol"
+    genes=deg_genes,
+    species="human",
+    from_id_type="symbol"
 )
 
 # View results
 print(kegg_result.summary())
 
 # Get significant pathways
-significant = kegg_result.significant_terms(alpha=0.05)
+significant = kegg_result.significant_terms(p_threshold=0.05)
 df = significant.as_dataframe()
 
 # Export
@@ -396,7 +390,7 @@ gene_sets = {
 
 results = {}
 for name, genes in gene_sets.items():
-    results[name] = ora_kegg(genes, organism="hsa", id_type="symbol")
+    results[name] = ora_kegg(genes, species="human", from_id_type="symbol")
     print(f"\n{name}:")
     print(results[name].summary())
 ```
@@ -409,7 +403,7 @@ from biodbs.analysis import ora_kegg, ora_reactome, ora_enrichr
 genes = ["TP53", "BRCA1", "BRCA2", "ATM", "CHEK2"]
 
 # KEGG
-kegg = ora_kegg(genes, organism="hsa", id_type="symbol")
+kegg = ora_kegg(genes, species="human", from_id_type="symbol")
 
 # Reactome (direct API)
 reactome = ora_reactome(genes, species="Homo sapiens")

@@ -80,8 +80,7 @@ from biodbs.fetch import ensembl_get_sequence_region
 
 seq = ensembl_get_sequence_region(
     "human",
-    region="17:7661779-7687550",
-    strand=1
+    region="17:7661779-7687550:1"  # chromosome:start-end:strand
 )
 ```
 

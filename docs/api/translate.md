@@ -237,19 +237,21 @@ database-native name is resolved automatically per backend.
 |-----------------|---------|------|---------|--------------|------|
 | `gene_symbol` | `external_gene_name` | `symbol` | `Gene_Name` | `HGNC` | `symbol` |
 | `ensembl_gene_id` | `ensembl_gene_id` | `ensembl_gene_id` | `Ensembl` | `ensembl_gene_id` | `ensembl_gene_id` |
-| `ensembl_transcript_id` | `ensembl_transcript_id` | — | — | — | — |
-| `ensembl_protein_id` | `ensembl_peptide_id` | — | — | — | — |
+| `ensembl_transcript_id` | `ensembl_transcript_id` | — | `Ensembl_Transcript` | — | — |
+| `ensembl_protein_id` | `ensembl_peptide_id` | — | `Ensembl_Protein` | — | — |
 | `entrez_id` | `entrezgene_id` | `gene_id` | `GeneID` | `EntrezGene` | `entrez_id` |
-| `hgnc_id` | `hgnc_id` | — | — | — | `hgnc_id` |
-| `hgnc_symbol` | `hgnc_symbol` | — | — | — | `symbol` |
+| `hgnc_id` | `hgnc_id` | — | `HGNC` | — | `hgnc_id` |
+| `hgnc_symbol` | `hgnc_symbol` | — | `Gene_Name` | — | `symbol` |
 | `uniprot_id` | `uniprot_gn_id` | `uniprot` | `UniProtKB_AC-ID` | `Uniprot_gn` | `uniprot_ids` |
-| `refseq_mrna` | `refseq_mrna` | `refseq_accession` | — | `RefSeq_mRNA` | `refseq_accession` |
+| `refseq_mrna` | `refseq_mrna` | `refseq_accession` | `RefSeq_Nucleotide` | `RefSeq_mRNA` | `refseq_accession` |
 | `refseq_protein` | `refseq_peptide` | `refseq_accession` | `RefSeq_Protein` | `RefSeq_peptide` | `refseq_accession` |
 | `pdb_id` | — | — | `PDB` | — | — |
 
 Native database strings (e.g. `"external_gene_name"`) are also accepted and passed through unchanged.
 
 ### Protein ID Types (UniProt mapping)
+
+`translate_protein_ids` accepts the universal aliases above, and UniProt's own names:
 
 | ID Type | Description |
 |---------|-------------|

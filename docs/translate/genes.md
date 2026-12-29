@@ -75,13 +75,13 @@ unchanged — so existing code keeps working.
 |-----------------|---------|------|---------|--------------|------|
 | `gene_symbol` | `external_gene_name` | `symbol` | `Gene_Name` | `HGNC` | `symbol` |
 | `ensembl_gene_id` | `ensembl_gene_id` | `ensembl_gene_id` | `Ensembl` | `ensembl_gene_id` | `ensembl_gene_id` |
-| `ensembl_transcript_id` | `ensembl_transcript_id` | — | — | `ensembl_transcript_id` | — |
-| `ensembl_protein_id` | `ensembl_peptide_id` | — | — | `ensembl_protein_id` | — |
+| `ensembl_transcript_id` | `ensembl_transcript_id` | — | `Ensembl_Transcript` | `ensembl_transcript_id` | — |
+| `ensembl_protein_id` | `ensembl_peptide_id` | — | `Ensembl_Protein` | `ensembl_protein_id` | — |
 | `entrez_id` | `entrezgene_id` | `gene_id` | `GeneID` | `EntrezGene` | `entrez_id` |
-| `hgnc_id` | `hgnc_id` | — | — | — | `hgnc_id` |
-| `hgnc_symbol` | `hgnc_symbol` | — | — | — | `symbol` |
+| `hgnc_id` | `hgnc_id` | — | `HGNC` | — | `hgnc_id` |
+| `hgnc_symbol` | `hgnc_symbol` | — | `Gene_Name` | — | `symbol` |
 | `uniprot_id` | `uniprot_gn_id` | `uniprot` | `UniProtKB_AC-ID` | `Uniprot_gn` | `uniprot_ids` |
-| `refseq_mrna` | `refseq_mrna` | `refseq_accession` | — | `RefSeq_mRNA` | `refseq_accession` |
+| `refseq_mrna` | `refseq_mrna` | `refseq_accession` | `RefSeq_Nucleotide` | `RefSeq_mRNA` | `refseq_accession` |
 | `refseq_protein` | `refseq_peptide` | `refseq_protein` | `RefSeq_Protein` | `RefSeq_peptide` | — |
 | `pdb_id` | — | — | `PDB` | — | — |
 
@@ -193,6 +193,10 @@ Supported ID types (universal alias → native):
 | `ensembl_gene_id` | `Ensembl` |
 | `entrez_id` | `GeneID` |
 | `uniprot_id` | `UniProtKB_AC-ID` |
+| `ensembl_transcript_id` | `Ensembl_Transcript` |
+| `ensembl_protein_id` | `Ensembl_Protein` |
+| `hgnc_id` | `HGNC` |
+| `refseq_mrna` | `RefSeq_Nucleotide` |
 | `refseq_protein` | `RefSeq_Protein` |
 | `pdb_id` | `PDB` |
 

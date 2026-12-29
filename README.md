@@ -240,34 +240,34 @@ from biodbs.analysis import ora_kegg, ora_go, ora_enrichr, ORAResult
 
 # KEGG pathway enrichment
 result = ora_kegg(
-    gene_list=["7157", "672", "675", "580", "581"],  # Entrez IDs
-    organism="hsa",
-    id_type="entrez"
+    genes=["7157", "672", "675", "580", "581"],  # Entrez IDs
+    species="human",
+    from_id_type="entrez"
 )
 print(result.summary())
 # ORA Results: 5 terms tested, 3 significant (q < 0.05)
 
 # View significant pathways
-significant = result.significant_terms(alpha=0.05)
+significant = result.significant_terms(p_threshold=0.05)
 df = significant.as_dataframe()
-print(df[["term_id", "term_name", "p_value", "q_value", "overlap_genes"]])
-#      term_id              term_name    p_value    q_value overlap_genes
-# 0  hsa05200        Pathways in cancer  0.00012    0.003    [7157, 672]
-# 1  hsa04115  p53 signaling pathway    0.00045    0.008    [7157]
+print(df[["term_id", "term_name", "p_value", "adjusted_p_value"]])
+#      term_id              term_name    p_value  adjusted_p_value
+# 0  hsa05200        Pathways in cancer  0.00012    0.003
+# 1  hsa04115  p53 signaling pathway    0.00045    0.008
 
 # GO enrichment (requires UniProt IDs)
 result = ora_go(
-    gene_list=["P04637", "P38398", "P51587"],  # UniProt accessions
-    taxon_id=9606,  # Human
+    genes=["P04637", "P38398", "P51587"],  # UniProt accessions
+    species="human",
     aspect="biological_process"
 )
 # ORAResult(tested=120, significant=15, ...)
 
 # Gene symbols with automatic ID mapping
 result = ora_kegg(
-    gene_list=["TP53", "BRCA1", "BRCA2", "ATM", "CHEK2"],
-    organism="hsa",
-    id_type="symbol"  # Auto-converts to Entrez IDs
+    genes=["TP53", "BRCA1", "BRCA2", "ATM", "CHEK2"],
+    species="human",
+    from_id_type="symbol"  # Auto-converts to Entrez IDs
 )
 # ORAResult(tested=10, significant=4, ...)
 

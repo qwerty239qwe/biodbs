@@ -89,7 +89,16 @@ separate rows; an inner join includes only matching, non-missing taxids.
 
 *Bacillus* is both a bacterial genus and a genus of stick insects. The mapper does not
 guess: `hub_taxid` stays empty, `match_type` is `ambiguous`, and a warning lists the
-candidate taxids. You can also ask for them directly:
+candidate taxids. Say which one you mean by naming a parent taxon, or its taxid:
+
+```python
+translate_taxon_names(["Bacillus"], within="Bacteria")  # hub_taxid 1386
+mapper.map_names(["Bacillus"], within="Insecta")        # hub_taxid 55087
+```
+
+`within` applies to every name in the call. A name that exists only outside that parent
+stays unmatched, and a parent that NCBI does not know raises `ValueError`. You can also
+list the candidates:
 
 ```python
 NCBI_Fetcher().taxonomy_name_candidates(["Bacillus"])  # {'Bacillus': [55087, 1386]}

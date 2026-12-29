@@ -37,6 +37,28 @@
 - KEGG dictionaries are keyed by the IDs you passed in. DataFrames keep KEGG's own
   prefixed `source_id` and `target_id`.
 
+### Easier to use
+
+- Every function that takes an organism accepts a common name, scientific name, KEGG code,
+  NCBI taxon ID, or `Species` member, and accepts it as `species`. `organism`, `taxon`, and
+  `taxon_id` keep working. Before this, some spellings gave wrong answers without an error:
+    - Reactome mixed all species together for `species="mouse"`.
+    - `translate_gene_ids` found nothing for `"yeast"` or `"worm"` with the default backend.
+    - `enrichr_get_libraries` returned the human libraries for spellings it did not know.
+- Translators warn about IDs that have no result, such as `No result for 1 of 3 IDs:
+  NOTAGENE`. These used to vanish from the output.
+- Passing one string instead of a list to a translator raises `TypeError`. It used to be
+  searched one letter at a time.
+- `translate_protein_ids` accepts the same ID type names as `translate_gene_ids`, such as
+  `uniprot_id` and `entrez_id`. It also converts between two non-UniProt databases, such
+  as Ensembl to Entrez, which UniProt's service refuses to do directly.
+- `within=` chooses between taxa that share a name:
+  `translate_taxon_names(["Bacillus"], within="Bacteria")`.
+- When you request several target types and one fails, a warning says so instead of only
+  leaving the column empty.
+- Examples in the README and documentation that used arguments that do not exist, such as
+  `ora_kegg(gene_list=..., id_type=...)`, are corrected, and a test now checks them.
+
 ### Added
 
 - `NCBI_Fetcher.taxonomy_name_candidates` and `NCBITaxonomy.taxids_for_name` list every

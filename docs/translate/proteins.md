@@ -11,10 +11,17 @@ from biodbs.translate import (
 
 # Gene symbols to UniProt
 mapping = translate_protein_ids(
-    ["TP53", "BRCA1", "EGFR"], "Gene_Name", "UniProtKB_AC-ID", return_dict=True
+    ["TP53", "BRCA1", "EGFR"], "gene_symbol", "uniprot_id", return_dict=True
 )
 # {'TP53': 'P04637', 'BRCA1': 'P38398', 'EGFR': 'P00533'}
 ```
+
+ID types use the same names as `translate_gene_ids`, such as `gene_symbol`,
+`uniprot_id`, `entrez_id`, `ensembl_gene_id`, `refseq_protein`, and `pdb_id`. UniProt's
+own names (`Gene_Name`, `UniProtKB_AC-ID`, `GeneID`, ...) work too, and are the ones
+used for DataFrame columns when you ask for several targets.
+
+A warning names any ID that has no result, so nothing disappears unnoticed.
 
 ## translate_gene_to_uniprot
 
@@ -25,7 +32,7 @@ from biodbs.translate import translate_gene_to_uniprot
 
 mapping = translate_gene_to_uniprot(
     gene_names=["TP53", "BRCA1", "EGFR"],
-    organism=9606,          # Human (NCBI taxonomy ID)
+    species="human",
     reviewed_only=True,     # Swiss-Prot entries only
     return_dict=True
 )
@@ -37,7 +44,7 @@ mapping = translate_gene_to_uniprot(
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `gene_names` | List[str] | required | Gene names/symbols |
-| `organism` | int | 9606 | NCBI taxonomy ID |
+| `species` | Species, str or int | human | Name, KEGG code, or NCBI taxon ID; also accepted as `organism` |
 | `reviewed_only` | bool | True | Only Swiss-Prot entries |
 | `return_dict` | bool | True | Return dict or DataFrame |
 
@@ -79,7 +86,7 @@ result = translate_protein_ids(
 | `ids` | List[str] | required | IDs to translate |
 | `from_type` | str | required | Source ID type |
 | `to_type` | str or List[str] | required | Target ID type(s). Pass a list for multiple targets. |
-| `organism` | int | 9606 | NCBI taxonomy ID (for Gene_Name mapping) |
+| `species` | Species, str or int | human | Name, KEGG code, or NCBI taxon ID, for gene-name lookups; also accepted as `organism` |
 | `return_dict` | bool | False | Return dict instead of DataFrame |
 | `mapper` | ProteinMapper or None | None | Keyword-only reusable organism/review configuration |
 | `reviewed_only` | bool or None | None (effective True) | Gene-name search review filter |
@@ -98,7 +105,7 @@ mapping = translate_protein_ids(
 # {'P04637': ['1TUP', '2OCJ', ...]}
 
 mouse = translate_protein_ids(
-    ["Trp53"], "Gene_Name", "UniProtKB_AC-ID", organism=10090,
+    ["Trp53"], "gene_symbol", "uniprot_id", species="mouse",
     reviewed_only=False, return_dict=True,
 )
 ```
