@@ -15,7 +15,7 @@ from biodbs.fetch.pubchem.funcs import (
 from biodbs.fetch.KEGG.funcs import kegg_conv
 from biodbs.fetch.ChEMBL.funcs import chembl_get_molecule, chembl_search_molecules
 from biodbs.exceptions import APIError, APIRateLimitError, APIServerError, APITimeoutError
-from biodbs._funcs.translate.mappers import ChemicalMapper
+from biodbs._funcs.translate.mappers import ChemicalMapper, finish, id_list
 from biodbs._funcs.translate._kegg import convert_kegg
 from biodbs.data._base import plain_strings
 
@@ -317,8 +317,9 @@ def translate_chemical_ids_kegg(
         # 1  cpd:C00031  pubchem:5793
         ```
     """
-    
-    return convert_kegg(ids, from_db, to_db, kegg_conv, bulk=True)
+
+    ids = id_list(ids)
+    return finish(ids, convert_kegg(ids, from_db, to_db, kegg_conv, bulk=True), stacklevel=3)
 
 
 def translate_chembl_to_pubchem(
@@ -371,6 +372,7 @@ def translate_pubchem_to_chembl(
         ```
     """
 
+    cids = id_list(cids)
     result = translate_chemical_ids(cids, "cid", "chembl_id", return_dict)
     if return_dict:
         return result

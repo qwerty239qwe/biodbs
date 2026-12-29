@@ -2,6 +2,7 @@
 
 import pandas as pd
 
+from biodbs._funcs.translate.mappers import id_list
 from biodbs.data._base import plain_strings
 
 # KEGG's ID prefix where it differs from the database name.
@@ -23,6 +24,7 @@ def convert_kegg(ids, from_db, to_db, convert, *, bulk=False, return_dict=False)
     IDs may omit their KEGG prefix. Dictionaries are keyed by the caller's IDs;
     DataFrames keep KEGG's prefixed ``source_id`` and ``target_id``.
     """
+    ids = id_list(ids)
     kegg_ids = {value: _kegg_id(value, from_db) for value in ids}
     if not ids and not bulk:
         frame = pd.DataFrame(columns=["source_id", "target_id"])

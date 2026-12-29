@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from typing import List, Dict, Union, Optional
 import pandas as pd
 
+from biodbs._species import Species
 from biodbs.fetch.NCBI.ncbi_fetcher import NCBI_Fetcher
 from biodbs.data.NCBI.data import NCBIGeneFetchedData, NCBITaxonomyFetchedData
 
@@ -32,8 +33,10 @@ def ncbi_download_taxdump(
 
 def ncbi_get_gene(
     identifiers: List[Union[int, str]],
-    taxon: Union[int, str] = "human",
+    taxon: Species | str | int = "human",
     api_key: Optional[str] = None,
+    *,
+    species: Species | str | int | None = None,
 ) -> NCBIGeneFetchedData:
     """Get gene information from NCBI by gene IDs or symbols.
 
@@ -42,6 +45,7 @@ def ncbi_get_gene(
     Args:
         identifiers: List of NCBI Gene IDs (integers) or gene symbols (strings).
         taxon: Taxonomy ID or name (used for symbol lookups).
+        species: Another name for ``taxon``; wins if both are given.
         api_key: Optional NCBI API key for higher rate limits.
 
     Returns:
@@ -57,20 +61,23 @@ def ncbi_get_gene(
         >>> print(genes.get_gene_ids())
     """
     fetcher = NCBI_Fetcher(api_key=api_key)
-    return fetcher.get_gene_info(identifiers, taxon=taxon)
+    return fetcher.get_gene_info(identifiers, taxon=species or taxon)
 
 
 def ncbi_symbol_to_id(
     symbols: List[str],
-    taxon: Union[int, str] = "human",
+    taxon: Species | str | int = "human",
     api_key: Optional[str] = None,
     return_dict: bool = True,
+    *,
+    species: Species | str | int | None = None,
 ) -> Union[Dict[str, int], "pd.DataFrame"]:
     """Convert gene symbols to NCBI Gene IDs.
 
     Args:
         symbols: List of gene symbols.
         taxon: Taxonomy ID or name.
+        species: Another name for ``taxon``; wins if both are given.
         api_key: Optional NCBI API key.
         return_dict: If True, return dict. If False, return DataFrame.
 
@@ -83,7 +90,7 @@ def ncbi_symbol_to_id(
         {'TP53': 7157, 'BRCA1': 672, 'EGFR': 1956}
     """
     fetcher = NCBI_Fetcher(api_key=api_key)
-    genes = fetcher.get_genes_by_symbol(symbols, taxon=taxon)
+    genes = fetcher.get_genes_by_symbol(symbols, taxon=species or taxon)
 
     if return_dict:
         return genes.to_id_mapping()
@@ -150,14 +157,19 @@ def ncbi_get_taxonomy(
 def ncbi_taxonomy_name_to_id(
     names: List[str],
     api_key: Optional[str] = None,
+    *,
+    within: Optional[Union[int, str]] = None,
 ) -> Dict[str, int]:
     """Resolve scientific names to NCBI taxonomy IDs.
+
+    *within* limits matches to a parent taxon, given as a name or taxid. Names that
+    several taxa share, such as *Bacillus*, are left out without it.
 
     Example:
         >>> ncbi_taxonomy_name_to_id(["Escherichia coli"])
         {'Escherichia coli': 562}
     """
-    return NCBI_Fetcher(api_key=api_key).taxonomy_name_to_id(names)
+    return NCBI_Fetcher(api_key=api_key).taxonomy_name_to_id(names, within=within)
 
 
 def _ensembl_ids_to_ncbi(ensembl_ids: List[str]) -> Dict[str, int]:
@@ -236,9 +248,11 @@ def ncbi_translate_gene_ids(
     ids: List[str],
     from_type: str,
     to_type: str,
-    taxon: Union[int, str] = "human",
+    taxon: Species | str | int = "human",
     api_key: Optional[str] = None,
     return_dict: bool = False,
+    *,
+    species: Species | str | int | None = None,
 ) -> Union[Dict[str, str], "pd.DataFrame"]:
     """Translate gene identifiers using NCBI.
 
@@ -256,6 +270,7 @@ def ncbi_translate_gene_ids(
         from_type: Source identifier type.
         to_type: Target identifier type.
         taxon: Taxonomy for symbol-based lookups.
+        species: Another name for ``taxon``; wins if both are given.
         api_key: Optional NCBI API key.
         return_dict: If True, return dict mapping. If False, return DataFrame.
 
@@ -305,7 +320,7 @@ def ncbi_translate_gene_ids(
 
     # ── Standard paths ────────────────────────────────────────────────────────
     if from_type in ("symbol", "gene_symbol"):
-        genes = fetcher.get_genes_by_symbol(ids, taxon=taxon, **report)
+        genes = fetcher.get_genes_by_symbol(ids, taxon=species or taxon, **report)
     elif from_type in ("entrez_id", "gene_id", "ncbi_gene_id"):
         int_ids = [int(i) for i in ids]
         genes = fetcher.get_genes_by_id(int_ids, **report)

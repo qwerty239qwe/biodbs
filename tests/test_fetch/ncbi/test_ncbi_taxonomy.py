@@ -1,7 +1,8 @@
 import pytest
 
 from biodbs.exceptions import APIError
-from biodbs.fetch.NCBI import NCBI_Fetcher
+from biodbs.fetch.NCBI import NCBI_Fetcher, ncbi_taxonomy_name_to_id
+from biodbs.translate import translate_taxon_names
 
 
 class _Resp:
@@ -94,3 +95,38 @@ def test_ambiguous_taxonomy_name_is_omitted_with_a_warning(monkeypatch):
     with pytest.warns(UserWarning, match="Bacillus.*55087.*1386"):
         assert fetcher.taxonomy_name_to_id(["Bacillus", "Escherichia coli"]) == {"Escherichia coli": 562}
     assert fetcher.taxonomy_name_candidates(["Bacillus"]) == {"Bacillus": [55087, 1386]}
+
+
+@pytest.mark.parametrize("within,clause", [
+    ("Bacteria", '"Bacteria"[Subtree]'), (2, "txid2[Subtree]"), ("2", "txid2[Subtree]"),
+])
+def test_within_limits_the_search_to_a_parent_taxon(within, clause, monkeypatch):
+    terms = []
+    monkeypatch.setattr(
+        "biodbs.fetch.NCBI.ncbi_fetcher.request_with_retry",
+        lambda params=None, **kwargs: terms.append(params["term"]) or _Resp(["1386"]),
+    )
+    assert NCBI_Fetcher().taxonomy_name_to_id(["Bacillus"], within=within) == {"Bacillus": 1386}
+    assert ncbi_taxonomy_name_to_id(["Bacillus"], within=within) == {"Bacillus": 1386}
+    assert translate_taxon_names(["Bacillus"], within=within).loc[0, "hub_taxid"] == 1386
+    assert set(terms) == {f'"Bacillus"[Scientific Name] AND {clause}'}
+
+
+@pytest.mark.parametrize("within,reply", [
+    ("Bakteria", {"warninglist": {"quotedphrasesnotfound": ['"Bakteria"[Subtree]']}}),
+    (999999999, {"errorlist": {"phrasesnotfound": ["txid999999999[Subtree]"]}}),
+])
+def test_unknown_parent_taxon_is_an_error_not_an_empty_result(within, reply, monkeypatch):
+    response = _Resp([])
+    response.json = lambda: {"esearchresult": {"idlist": [], **reply}}
+    monkeypatch.setattr("biodbs.fetch.NCBI.ncbi_fetcher.request_with_retry", lambda **kwargs: response)
+    with pytest.raises(ValueError, match=f"Unknown parent taxon: .?{within}"):
+        NCBI_Fetcher().taxonomy_name_candidates(["Bacillus"], within=within)
+
+
+def test_name_outside_the_parent_taxon_is_simply_not_found(monkeypatch):
+    response = _Resp([])
+    response.json = lambda: {"esearchresult": {"idlist": [], "warninglist": {
+        "quotedphrasesnotfound": ['"Nosuchname"[Scientific Name]']}}}
+    monkeypatch.setattr("biodbs.fetch.NCBI.ncbi_fetcher.request_with_retry", lambda **kwargs: response)
+    assert NCBI_Fetcher().taxonomy_name_candidates(["Nosuchname"], within="Bacteria") == {}

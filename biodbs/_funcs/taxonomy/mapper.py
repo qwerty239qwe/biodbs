@@ -50,6 +50,7 @@ class TaxonomyMapper:
 
     A name shared by several NCBI taxa is never guessed: ``hub_taxid`` stays empty,
     ``match_type`` is ``"ambiguous"``, and a warning lists the candidate taxids.
+    Pass ``within``, a parent taxon such as ``"Bacteria"``, to say which one you mean.
     A GBIF spelling suggestion has ``name_status`` ``"fuzzy"``.
     """
 
@@ -67,16 +68,18 @@ class TaxonomyMapper:
         self.gtdb_crosswalk = gtdb_crosswalk or {}
         self.use_gbif = use_gbif
 
-    def resolve(self, name: str, source: str = "name", source_id: str | None = None) -> TaxonRecord:
+    def resolve(self, name: str, source: str = "name", source_id: str | None = None,
+                *, within: str | int | None = None) -> TaxonRecord:
+        """Resolve one name. *within* limits NCBI matches to a parent taxon's name or taxid."""
         record = TaxonRecord(query=name, source=source, source_id=source_id)
 
         # 1. hub taxid: GTDB crosswalk (lineage sources) -> taxdump -> online NCBI
         if source == "gtdb" and name in self.gtdb_crosswalk:
             record.hub_taxid = self.gtdb_crosswalk[name]
             record.match_type = "gtdb-crosswalk"
-        elif taxids := self._taxdump_taxids(name):
+        elif taxids := self._taxdump_taxids(name, within):
             self._set_taxid(record, taxids, "taxdump")
-        elif taxids := self._ncbi_taxids(name):
+        elif taxids := self._ncbi_taxids(name, within):
             self._set_taxid(record, taxids, "ncbi")
 
         # 2. rank + lineage from taxdump when available
@@ -113,20 +116,22 @@ class TaxonomyMapper:
 
         return record
 
-    def _taxdump_taxids(self, name: str) -> list[int]:
+    def _taxdump_taxids(self, name: str, within: str | int | None) -> list[int]:
         if self.taxdump is None:
             return []
+        options = {} if within is None else {"within": within}
         if hasattr(self.taxdump, "taxids_for_name"):
-            return self.taxdump.taxids_for_name(name)
-        taxid = self.taxdump.taxid_for_name(name)
+            return self.taxdump.taxids_for_name(name, **options)
+        taxid = self.taxdump.taxid_for_name(name, **options)
         return [] if taxid is None else [taxid]
 
-    def _ncbi_taxids(self, name: str) -> list[int]:
+    def _ncbi_taxids(self, name: str, within: str | int | None) -> list[int]:
         if self.ncbi_fetcher is None:
             return []
+        options = {} if within is None else {"within": within}
         if hasattr(self.ncbi_fetcher, "taxonomy_name_candidates"):
-            return self.ncbi_fetcher.taxonomy_name_candidates([name]).get(name, [])
-        taxid = self.ncbi_fetcher.taxonomy_name_to_id([name]).get(name)
+            return self.ncbi_fetcher.taxonomy_name_candidates([name], **options).get(name, [])
+        taxid = self.ncbi_fetcher.taxonomy_name_to_id([name], **options).get(name)
         return [] if taxid is None else [taxid]
 
     @staticmethod
@@ -135,11 +140,13 @@ class TaxonomyMapper:
             record.hub_taxid, record.match_type = taxids[0], match_type
         else:
             record.match_type = "ambiguous"
-            warnings.warn(f"{record.query!r} is the name of several NCBI taxa {taxids}; left unresolved.",
-                          stacklevel=3)
+            warnings.warn(f"{record.query!r} is the name of several NCBI taxa {taxids}; left unresolved. "
+                          "Pass within= a parent taxon to choose one.", stacklevel=3)
 
-    def map_names(self, names: Iterable[str], source: str = "name") -> pd.DataFrame:
-        records = [self.resolve(name, source=source) for name in names]
+    def map_names(self, names: Iterable[str], source: str = "name",
+                  *, within: str | int | None = None) -> pd.DataFrame:
+        """Resolve names in order. *within* limits NCBI matches to a parent taxon's name or taxid."""
+        records = [self.resolve(name, source=source, within=within) for name in names]
         return self._to_frame(records)
 
     def map_lineage(self, lineages: Iterable[str], source: str = "gtdb") -> pd.DataFrame:

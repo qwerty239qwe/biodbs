@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Dict, FrozenSet, Literal, Optional, Tuple, Union
 
 if TYPE_CHECKING:
-    from biodbs._funcs._species import Species
+    from biodbs._species import Species
 
 logger = logging.getLogger(__name__)
 
@@ -232,7 +232,7 @@ def fetch_gmt(
             Pass ``None`` (default) to skip writing.
         species: Species for KEGG / GO / Reactome lookups.  Ignored for
             EnrichR (library names are already species-specific).
-            Accepts anything that :func:`~biodbs._funcs._species.resolve_species`
+            Accepts anything that :func:`~biodbs._species.resolve_species`
             understands.
         aspect: GO aspect when ``database="go"``.  Overridden by *name* when
             *name* is a valid aspect string.
@@ -265,7 +265,7 @@ def fetch_gmt(
         # Run ORA immediately
         result = ora(my_genes, fetch_gmt("hsa", database="kegg"))
     """
-    from biodbs._funcs._species import resolve_species
+    from biodbs._species import resolve_species
     from biodbs._funcs.analysis.ora import (
         GOAspect,
         Pathway,
@@ -308,7 +308,7 @@ def fetch_gmt(
             gene_sets = _get_kegg_pathways(sp, use_cache=use_cache)
         else:
             # Fallback: build a minimal Species-like object
-            from biodbs._funcs._species import Species as _Species
+            from biodbs._species import Species as _Species
             gene_sets = _get_kegg_pathways(
                 _Species.HUMAN, use_cache=use_cache
             )

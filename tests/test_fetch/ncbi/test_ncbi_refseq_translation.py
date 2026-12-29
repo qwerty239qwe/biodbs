@@ -43,4 +43,4 @@ def test_other_targets_keep_using_dataset_reports(api):
     assert translate_gene_ids(["TP53"], "gene_symbol", "ensembl_gene_id", return_dict=True) == {
         "TP53": "ENSG00000141510"
     }
-    assert api == ["gene/symbol/TP53/taxon/human/dataset_report"]
+    assert api == ["gene/symbol/TP53/taxon/9606/dataset_report"]

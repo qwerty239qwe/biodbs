@@ -174,7 +174,7 @@ class TestTranslateViaNcbiUnit:
         mock_fn.return_value = {}
         _translate_via_ncbi([], "symbol", "gene_id", "fly", True)
         _, kwargs = mock_fn.call_args
-        assert kwargs["taxon"] == "fruit fly"
+        assert kwargs["taxon"] == "fly"  # the NCBI fetcher turns every spelling into a taxon ID
 
     @patch("biodbs.fetch.NCBI.funcs.ncbi_translate_gene_ids")
     def test_unknown_species_uses_name(self, mock_fn):
@@ -196,26 +196,26 @@ class TestTranslateViaNcbiUnit:
 # =============================================================================
 
 class TestTranslateViaUniprotUnit:
-    @patch("biodbs._funcs.translate.proteins.translate_protein_ids")
+    @patch("biodbs._funcs.translate.proteins._translate_protein_ids")
     def test_returns_dataframe(self, mock_fn):
         mock_fn.return_value = pd.DataFrame([{"from": "P04637", "to": "7157"}])
         result = _translate_via_uniprot(["P04637"], "UniProtKB_AC-ID", "GeneID", "human", False)
         assert isinstance(result, pd.DataFrame)
 
-    @patch("biodbs._funcs.translate.proteins.translate_protein_ids")
+    @patch("biodbs._funcs.translate.proteins._translate_protein_ids")
     def test_return_dict(self, mock_fn):
         mock_fn.return_value = {"P04637": "7157"}
         result = _translate_via_uniprot(["P04637"], "UniProtKB_AC-ID", "GeneID", "human", True)
         assert result == {"P04637": "7157"}
 
-    @patch("biodbs._funcs.translate.proteins.translate_protein_ids")
+    @patch("biodbs._funcs.translate.proteins._translate_protein_ids")
     def test_species_mapped_to_taxid(self, mock_fn):
         mock_fn.return_value = {}
         _translate_via_uniprot([], "UniProtKB_AC-ID", "GeneID", "mouse", True)
         _, kwargs = mock_fn.call_args
         assert kwargs["organism"] == 10090
 
-    @patch("biodbs._funcs.translate.proteins.translate_protein_ids")
+    @patch("biodbs._funcs.translate.proteins._translate_protein_ids")
     def test_unknown_species_defaults_9606(self, mock_fn):
         mock_fn.return_value = {}
         _translate_via_uniprot([], "UniProtKB_AC-ID", "GeneID", "unicorn", True)

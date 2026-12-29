@@ -7,6 +7,7 @@ import re
 
 from biodbs.fetch._base import BaseAPIConfig, NameSpace, BaseDataFetcher
 from biodbs.fetch._rate_limit import request_with_retry, get_rate_limiter
+from biodbs._species import species_as
 from biodbs.exceptions import raise_for_status
 from biodbs.data.uniprot._data_model import (
     UniProtBase,
@@ -19,6 +20,12 @@ from biodbs.data.uniprot.data import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _organism_filter(organism) -> str:
+    """Search by taxon ID when we can: ``organism_name:human`` also matches human viruses."""
+    organism = species_as(organism, "taxon_id")
+    return f"organism_id:{organism}" if isinstance(organism, int) else f"organism_name:{organism}"
 
 
 class UniProt_APIConfig(BaseAPIConfig):
@@ -366,10 +373,7 @@ class UniProt_Fetcher(BaseDataFetcher):
         """
         query_parts = [f"gene:{gene_name}"]
         if organism:
-            if isinstance(organism, int):
-                query_parts.append(f"organism_id:{organism}")
-            else:
-                query_parts.append(f"organism_name:{organism}")
+            query_parts.append(_organism_filter(organism))
         if reviewed_only:
             query_parts.append("reviewed:true")
 
@@ -392,10 +396,7 @@ class UniProt_Fetcher(BaseDataFetcher):
         Returns:
             UniProtSearchResult with matching entries.
         """
-        if isinstance(organism, int):
-            query = f"organism_id:{organism}"
-        else:
-            query = f"organism_name:{organism}"
+        query = _organism_filter(organism)
 
         if reviewed_only:
             query += " AND reviewed:true"
@@ -422,10 +423,7 @@ class UniProt_Fetcher(BaseDataFetcher):
         """
         query_parts = [f"keyword:{keyword}"]
         if organism:
-            if isinstance(organism, int):
-                query_parts.append(f"organism_id:{organism}")
-            else:
-                query_parts.append(f"organism_name:{organism}")
+            query_parts.append(_organism_filter(organism))
         if reviewed_only:
             query_parts.append("reviewed:true")
 

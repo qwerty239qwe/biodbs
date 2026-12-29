@@ -1,7 +1,7 @@
 """Protein ID translation functions using UniProt."""
 
 from typing import List, Dict, Union
-import logging
+import warnings
 import pandas as pd
 from requests.exceptions import RequestException
 
@@ -12,9 +12,10 @@ from biodbs.fetch.uniprot.funcs import (
 )
 from biodbs.data._base import plain_strings
 from biodbs.exceptions import APIError
+from biodbs._funcs.translate._id_types import resolve_id_type
 from biodbs._funcs.translate.mappers import ProteinMapper
+from biodbs._species import Species, species_as
 
-logger = logging.getLogger(__name__)
 _EXPECTED_TRANSLATION_ERRORS = (
     APIError,
     RequestException,
@@ -28,9 +29,10 @@ def translate_protein_ids(
     ids: List[str],
     from_type: str,
     to_type: Union[str, List[str]],
-    organism: int | None = None,
+    organism: Species | str | int | None = None,
     return_dict: bool = False,
     *,
+    species: Species | str | int | None = None,
     mapper: ProteinMapper | None = None,
     reviewed_only: bool | None = None,
     all_matches: bool = False,
@@ -41,8 +43,10 @@ def translate_protein_ids(
     biological databases using the UniProt ID mapping API.
 
     Args:
-        ids: List of IDs to translate.
-        from_type: Source ID type. Common options:
+        ids: List of IDs to translate. A warning names any that have no result.
+        from_type: Source ID type. Accepts the same :class:`GeneIDType` names as
+            ``translate_gene_ids``, such as "uniprot_id", "entrez_id" or
+            "gene_symbol", or UniProt's own names. Common options:
             - "UniProtKB_AC-ID": UniProt accession (e.g., "P04637")
             - "Gene_Name": Gene name/symbol (e.g., "TP53")
             - "GeneID": NCBI Gene ID (e.g., "7157")
@@ -61,10 +65,12 @@ def translate_protein_ids(
             - "PDB": PDB structure ID
             - "STRING": STRING database ID
             - "ChEMBL": ChEMBL target ID
-        organism: NCBI taxonomy ID (default: 9606 for human).
+        organism: Organism as a :class:`Species` member, common name, scientific
+            name, KEGG code or NCBI taxon ID (default: human).
             Only used for Gene_Name -> UniProt mapping.
         return_dict: If True, return dict mapping from_id -> to_id (or dict of to_ids
             when to_type is a list). If False, return DataFrame.
+        species: Another name for ``organism``; wins if both are given.
         mapper: Optional ProteinMapper. Omitted organism/review settings use
             its configuration, or human/reviewed-only without a mapper.
             Explicit conflicting settings raise ValueError.
@@ -124,8 +130,9 @@ def translate_protein_ids(
     """
     if mapper is not None and not isinstance(mapper, ProteinMapper):
         raise TypeError("mapper must be a ProteinMapper")
+    organism = species or organism
     if mapper is not None:
-        if organism is not None and organism != mapper.organism:
+        if organism is not None and species_as(organism, "taxon_id") != species_as(mapper.organism, "taxon_id"):
             raise ValueError("organism conflicts with mapper.organism")
         if reviewed_only is not None and reviewed_only != mapper.reviewed_only:
             raise ValueError("reviewed_only conflicts with mapper.reviewed_only")
@@ -142,6 +149,10 @@ def _translate_protein_ids(
 ):
     if not ids:
         return {} if return_dict else pd.DataFrame()
+
+    from_type = resolve_id_type(from_type, "uniprot")
+    to_type = ([resolve_id_type(target, "uniprot") for target in to_type] if isinstance(to_type, list)
+               else resolve_id_type(to_type, "uniprot"))
 
     # Handle multiple target types
     if isinstance(to_type, list):
@@ -186,12 +197,12 @@ def _translate_protein_ids(
         records = [{"from": k, "to": v} for k, v in mapping.items()]
         return pd.DataFrame(records)
 
-    # ── GeneID (NCBI Gene ID) ─────────────────────────────────────────────────
-    # UniProt ID mapping allows GeneID → UniProtKB only.
-    # For UniProt accession output, or any other target, chain through UniProtKB.
-    if from_type == "GeneID":
-        # Step 1: GeneID → UniProtKB (returns full entries; map_ids extracts primaryAccession)
-        raw = uniprot_map_ids(ids, from_db="GeneID", to_db="UniProtKB")
+    # ── Between two databases other than UniProt's own ────────────────────────
+    # UniProt ID mapping only allows e.g. GeneID or Ensembl → UniProtKB.
+    # For any other target, chain through UniProtKB.
+    if from_type == "GeneID" or not (from_type.startswith("Uni") or to_type.startswith("Uni")):
+        # Step 1: from_type → UniProtKB (returns full entries; map_ids extracts primaryAccession)
+        raw = uniprot_map_ids(ids, from_db=from_type, to_db="UniProtKB")
         gene_to_acc = {g: accs[0] for g, accs in raw.items() if accs}
         if to_type in ("UniProtKB", "UniProtKB_AC-ID"):
             if return_dict:
@@ -249,7 +260,7 @@ def _translate_protein_multiple_targets(
 
     for target_type in to_types:
         try:
-            result = translate_protein_ids(
+            result = _translate_protein_ids(
                 list(all_results), from_type, target_type, organism, return_dict=True,
                 reviewed_only=reviewed_only, all_matches=all_matches,
             )
@@ -257,8 +268,8 @@ def _translate_protein_multiple_targets(
                 if from_id in all_results:
                     all_results[from_id][target_type] = to_id
         except _EXPECTED_TRANSLATION_ERRORS as exc:
-            logger.debug("Failed to translate target type %s", target_type, exc_info=exc)
             # If a target type fails, set None for all IDs
+            warnings.warn(f"Translation to {target_type} failed, so it is empty for every ID: {exc}", stacklevel=5)
             for from_id in ids:
                 if from_id in all_results:
                     all_results[from_id][target_type] = None
@@ -279,9 +290,11 @@ def _translate_protein_multiple_targets(
 
 def translate_gene_to_uniprot(
     gene_names: List[str],
-    organism: int = 9606,
+    organism: Species | str | int = 9606,
     reviewed_only: bool = True,
     return_dict: bool = True,
+    *,
+    species: Species | str | int | None = None,
 ) -> Union[Dict[str, str], "pd.DataFrame"]:
     """Translate gene names/symbols to UniProt accessions.
 
@@ -290,9 +303,10 @@ def translate_gene_to_uniprot(
 
     Args:
         gene_names: List of gene names/symbols (e.g., ["TP53", "BRCA1"]).
-        organism: NCBI taxonomy ID (default: 9606 for human).
+        organism: Species member, name, KEGG code or NCBI taxon ID (default: human).
         reviewed_only: Only return reviewed (Swiss-Prot) entries.
         return_dict: If True, return dict. If False, return DataFrame.
+        species: Another name for ``organism``; wins if both are given.
 
     Returns:
         Dict or DataFrame mapping gene names to UniProt accessions.
@@ -305,7 +319,7 @@ def translate_gene_to_uniprot(
         ```
     """
     mapping = translate_protein_ids(
-        gene_names, "Gene_Name", "UniProtKB_AC-ID", organism, True,
+        gene_names, "Gene_Name", "UniProtKB_AC-ID", species or organism, True,
         reviewed_only=reviewed_only,
     )
 

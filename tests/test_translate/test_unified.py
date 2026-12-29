@@ -332,3 +332,114 @@ def test_kegg_accepts_plain_ids_and_keys_results_by_caller_input(module, ids, so
 
     assert main(ids, source, target, database="kegg", return_dict=True) == dict.fromkeys(ids, hit)
     assert convert.call_args.kwargs["source"] == sent
+
+
+@pytest.mark.parametrize("call", [
+    lambda: genes.translate_gene_ids("TP53", "gene_symbol", "entrez_id"),
+    lambda: genes.translate_gene_ids_kegg("hsa:7157", "hsa", "ncbi-geneid"),
+    lambda: chem.translate_chemical_ids("aspirin", "name", "cid"),
+    lambda: chem.translate_chemical_ids_kegg("cpd:C00022", "compound", "pubchem"),
+    lambda: chem.translate_chembl_to_pubchem("CHEMBL25"),
+    lambda: proteins.translate_protein_ids("P04637", "uniprot_id", "entrez_id"),
+    lambda: proteins.translate_uniprot_to_gene("P04637"),
+])
+def test_a_single_string_is_rejected_instead_of_searched_letter_by_letter(call):
+    with pytest.raises(TypeError, match=r"must be a list, such as \['"):
+        call()
+
+
+@pytest.mark.parametrize("ids", [("TP53",), pd.Series(["TP53"]), iter(["TP53"])])
+def test_any_other_collection_of_ids_is_accepted(ids, monkeypatch):
+    monkeypatch.setattr(genes, "_translate_via_ncbi", lambda ids, *args: dict.fromkeys(ids, "7157"))
+    assert genes.translate_gene_ids(ids, "gene_symbol", "entrez_id", return_dict=True) == {"TP53": "7157"}
+
+
+@pytest.mark.parametrize("return_dict", [True, False])
+@pytest.mark.parametrize("database", ["ncbi", "uniprot"])
+def test_ids_missing_from_the_result_are_named_once(database, return_dict, monkeypatch):
+    def ncbi(ids, from_type, to_type, species, as_dict):
+        return {"TP53": "7157"} if as_dict else pd.DataFrame({from_type: ["TP53"], to_type: ["7157"]})
+
+    monkeypatch.setattr(genes, "_translate_via_ncbi", ncbi)
+    monkeypatch.setattr(proteins, "gene_to_uniprot", Mock(return_value={"TP53": "P04637"}))
+    with pytest.warns(UserWarning) as caught:
+        genes.translate_gene_ids(["TP53", "NOPE1", "NOPE1"], "gene_symbol", "uniprot_id",
+                                 database=database, return_dict=return_dict)
+    assert [str(w.message) for w in caught] == ["No result for 1 of 2 IDs: NOPE1"]
+    assert caught[0].filename == __file__
+
+
+def test_long_lists_of_missing_ids_are_shortened(monkeypatch):
+    monkeypatch.setattr(proteins, "gene_to_uniprot", Mock(return_value={}))
+    with pytest.warns(UserWarning, match=r"^No result for 7 of 7 IDs: G0, G1, G2, G3, G4, \.\.\.$"):
+        proteins.translate_protein_ids([f"G{i}" for i in range(7)], "gene_symbol", "uniprot_id")
+
+
+@pytest.mark.filterwarnings("error")
+@pytest.mark.parametrize("ids,frame_ids", [
+    (["TP53"], ["TP53"]), (["tp53"], ["TP53"]), ([7157], ["7157"]), (["7157"], ["hsa:7157"]),
+    (["uniprot:P04637"], ["up:P04637"]), ([], []),
+])
+def test_ids_that_only_differ_in_case_type_or_prefix_are_not_missing(ids, frame_ids, monkeypatch):
+    monkeypatch.setattr(genes, "_translate_via_ncbi", lambda *args: pd.DataFrame({"from": frame_ids, "to": frame_ids}))
+    genes.translate_gene_ids(ids, "gene_symbol", "entrez_id")
+
+
+@pytest.mark.filterwarnings("error")
+@pytest.mark.parametrize("to_type", ["name", ["cid", "name"]])
+def test_source_column_replaced_by_the_target_is_not_mistaken_for_missing_ids(to_type, monkeypatch):
+    monkeypatch.setattr(chem, "pubchem_search_by_name", lambda name: SimpleNamespace(get_cids=lambda: [2244]))
+    monkeypatch.setattr(chem, "pubchem_get_properties", lambda *args, **kwargs: SimpleNamespace(
+        results=[{"CID": 2244, "IUPACName": "2-acetyloxybenzoic acid"}]))
+    assert chem.translate_chemical_ids(["aspirin"], "name", to_type)["name"].tolist() == ["2-acetyloxybenzoic acid"]
+
+
+@pytest.mark.filterwarnings("error")
+def test_unmatched_ids_that_stay_visible_as_rows_need_no_warning(monkeypatch):
+    monkeypatch.setattr(proteins, "uniprot_map_ids", Mock(return_value={"P04637": ["7157"]}))
+    frame = proteins.translate_protein_ids(["P04637", "NOPE"], "uniprot_id", ["entrez_id", "pdb_id"])
+    assert frame["from"].tolist() == ["P04637", "NOPE"]
+
+
+@pytest.mark.parametrize("universal,native", [
+    ("entrez_id", "GeneID"), ("ensembl_gene_id", "Ensembl"), ("ensembl_transcript_id", "Ensembl_Transcript"),
+    ("ensembl_protein_id", "Ensembl_Protein"), ("hgnc_id", "HGNC"), ("refseq_mrna", "RefSeq_Nucleotide"),
+    ("refseq_protein", "RefSeq_Protein"), ("pdb_id", "PDB"), ("gene_symbol", "Gene_Name"),
+    ("hgnc_symbol", "Gene_Name"), (translate.GeneIDType.ENTREZ_ID, "GeneID"), ("STRING", "STRING"),
+])
+def test_protein_translator_understands_universal_type_names(universal, native, monkeypatch):
+    fetch = Mock(return_value={"P04637": ["hit"]})
+    monkeypatch.setattr(proteins, "uniprot_map_ids", fetch)
+    monkeypatch.setattr(proteins, "uniprot_to_gene", lambda ids: {"P04637": "hit"})
+    assert proteins.translate_protein_ids(["P04637"], "uniprot_id", universal, return_dict=True) == {"P04637": "hit"}
+    if native != "Gene_Name":
+        fetch.assert_called_once_with(["P04637"], from_db="UniProtKB_AC-ID", to_db=native)
+    frame = proteins.translate_protein_ids(["P04637"], "uniprot_id", [universal])
+    assert list(frame.columns) == ["from", native]
+
+
+@pytest.mark.parametrize("source,native", [("entrez_id", "GeneID"), ("ensembl_gene_id", "Ensembl"), ("pdb_id", "PDB")])
+def test_protein_translator_goes_through_uniprot_between_two_other_databases(source, native, monkeypatch):
+    """UniProt's service rejects direct Ensembl -> RefSeq, although it knows both."""
+    replies = {(native, "UniProtKB"): {"X1": ["P04637"]},
+               ("UniProtKB_AC-ID", "RefSeq_Protein"): {"P04637": ["NP_000537.3"]}}
+    monkeypatch.setattr(proteins, "uniprot_map_ids", lambda ids, from_db, to_db: replies[from_db, to_db])
+    assert proteins.translate_protein_ids(["X1"], source, "refseq_protein", return_dict=True) == {"X1": "NP_000537.3"}
+
+
+def test_native_uniprot_dataset_conversions_stay_direct(monkeypatch):
+    fetch = Mock(return_value={"ENSG00000141510": ["P04637"]})
+    monkeypatch.setattr(proteins, "uniprot_map_ids", fetch)
+    proteins.translate_protein_ids(["ENSG00000141510"], "Ensembl", "UniProtKB-Swiss-Prot")
+    fetch.assert_called_once_with(["ENSG00000141510"], from_db="Ensembl", to_db="UniProtKB-Swiss-Prot")
+
+
+@pytest.mark.parametrize("translate_ids,backend,types", [
+    (proteins.translate_protein_ids, (proteins, "uniprot_map_ids"), ("uniprot_id", ["entrez_id", "pdb_id"])),
+    (genes.translate_gene_ids, (genes, "_translate_via_ncbi"), ("gene_symbol", ["entrez_id", "uniprot_id"])),
+])
+def test_a_target_type_that_fails_is_reported_not_just_left_empty(translate_ids, backend, types, monkeypatch):
+    monkeypatch.setattr(*backend, Mock(side_effect=[{"X1": ["7157"]}, ValueError("service said no")]))
+    with pytest.warns(UserWarning, match=r"^Translation to \w+ failed, so it is empty for every ID: service said no$"):
+        frame = translate_ids(["X1"], *types)
+    assert frame.iloc[0].notna().tolist() == [True, True, False]

@@ -39,12 +39,20 @@ class NCBITaxonomy:
     def parent(self, taxid: int) -> int | None:
         return self.parents.get(self.resolve(taxid))
 
-    def taxids_for_name(self, name: str) -> list[int]:
-        """Every taxid *name* could mean; scientific names win over synonyms and common names."""
+    def taxids_for_name(self, name: str, within: str | int | None = None) -> list[int]:
+        """Every taxid *name* could mean; scientific names win over synonyms and common names.
+
+        *within* keeps only taxa at or below a parent taxon, given as a name or taxid.
+        An unknown parent raises ValueError.
+        """
         key = name.strip().lower()
-        if key in self.ambiguous_names:
-            return list(self.ambiguous_names[key])
-        return [self.name_to_taxid[key]] if key in self.name_to_taxid else []
+        taxids = self.ambiguous_names.get(key) or [self.name_to_taxid[key]] if key in self.name_to_taxid else []
+        if within is None:
+            return list(taxids)
+        parents = {self.resolve(int(within))} if str(within).isdigit() else set(self.taxids_for_name(within))
+        if not parents & self.parents.keys():
+            raise ValueError(f"Unknown parent taxon: {within!r}")
+        return [taxid for taxid in taxids if parents.intersection(self._path_to_root(taxid))]
 
     def taxid_for_name(self, name: str) -> int | None:
         """The taxid for *name*, or None when it is unknown or shared by several taxa."""
@@ -52,17 +60,16 @@ class NCBITaxonomy:
         return taxids[0] if len(taxids) == 1 else None
 
     def lineage(self, taxid: int) -> list[tuple[str, str]]:
-        chain: list[tuple[str, str]] = []
+        return [(self.ranks.get(current, "no rank"), self.names.get(current, str(current)))
+                for current in reversed(self._path_to_root(taxid))]
+
+    def _path_to_root(self, taxid: int) -> list[int]:
+        path: list[int] = []
         current = self.resolve(taxid)
-        seen: set[int] = set()
-        while current and current not in seen:
-            seen.add(current)
-            chain.append((self.ranks.get(current, "no rank"), self.names.get(current, str(current))))
-            parent = self.parents.get(current)
-            if parent is None or parent == current:  # root is its own parent
-                break
-            current = parent
-        return list(reversed(chain))
+        while current and current not in path:  # root is its own parent
+            path.append(current)
+            current = self.parents.get(current)
+        return path
 
 
 def _feed_nodes(tax: NCBITaxonomy, lines: Iterable[str]) -> None:

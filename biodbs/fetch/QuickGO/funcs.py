@@ -1,6 +1,7 @@
 """Convenience functions for QuickGO data fetching."""
 
 from typing import List, Optional, Union
+from biodbs._species import Species, species_as
 from biodbs.data.QuickGO.data import QuickGOFetchedData
 from biodbs.fetch.QuickGO.quickgo_fetcher import QuickGO_Fetcher
 
@@ -110,16 +111,19 @@ def quickgo_get_term_ancestors(go_id: str) -> QuickGOFetchedData:
 
 def quickgo_search_annotations(
     go_id: Optional[str] = None,
-    taxon_id: Optional[int] = None,
+    taxon_id: Species | str | int | None = None,
     gene_product_id: Optional[str] = None,
     evidence_code: Optional[str] = None,
     limit: int = 100,
+    *,
+    species: Species | str | int | None = None,
 ) -> QuickGOFetchedData:
     """Search GO annotations with filters.
 
     Args:
         go_id (Optional[str]): GO term ID to filter by.
-        taxon_id (Optional[int]): NCBI taxonomy ID (e.g., 9606 for human).
+        taxon_id: Organism as an NCBI taxonomy ID, name or KEGG code (e.g., 9606 or "human").
+        species: Another name for ``taxon_id``; wins if both are given.
         gene_product_id (Optional[str]): Gene product ID (e.g., "UniProtKB:P04637").
         evidence_code (Optional[str]): Evidence code (e.g., "IDA", "IEA").
         limit (int): Maximum number of results to return.
@@ -136,8 +140,8 @@ def quickgo_search_annotations(
     kwargs = {"category": "annotation", "endpoint": "search", "limit": limit}
     if go_id:
         kwargs["goId"] = go_id
-    if taxon_id:
-        kwargs["taxonId"] = taxon_id
+    if species or taxon_id:
+        kwargs["taxonId"] = species_as(species or taxon_id, "taxon_id")
     if gene_product_id:
         kwargs["geneProductId"] = gene_product_id
     if evidence_code:
@@ -147,8 +151,10 @@ def quickgo_search_annotations(
 
 def quickgo_search_annotations_all(
     go_id: Optional[str] = None,
-    taxon_id: Optional[int] = None,
+    taxon_id: Species | str | int | None = None,
     max_records: Optional[int] = None,
+    *,
+    species: Species | str | int | None = None,
     **kwargs,
 ) -> QuickGOFetchedData:
     """Search GO annotations with automatic pagination.
@@ -157,7 +163,8 @@ def quickgo_search_annotations_all(
 
     Args:
         go_id (Optional[str]): GO term ID to filter by.
-        taxon_id (Optional[int]): NCBI taxonomy ID.
+        taxon_id: Organism as an NCBI taxonomy ID, name or KEGG code (e.g., 9606 or "human").
+        species: Another name for ``taxon_id``; wins if both are given.
         max_records (Optional[int]): Maximum total records to fetch. If None, fetches all.
         **kwargs: Additional filter parameters (goEvidence, aspect, assignedBy, etc.).
 
@@ -175,8 +182,8 @@ def quickgo_search_annotations_all(
     params = dict(kwargs)
     if go_id:
         params["goId"] = go_id
-    if taxon_id:
-        params["taxonId"] = taxon_id
+    if species or taxon_id:
+        params["taxonId"] = species_as(species or taxon_id, "taxon_id")
     return _get_fetcher().get_all(
         category="annotation",
         endpoint="search",
@@ -187,15 +194,18 @@ def quickgo_search_annotations_all(
 
 def quickgo_download_annotations(
     go_id: Optional[str] = None,
-    taxon_id: Optional[int] = None,
+    taxon_id: Species | str | int | None = None,
     download_format: str = "tsv",
+    *,
+    species: Species | str | int | None = None,
     **kwargs,
 ) -> QuickGOFetchedData:
     """Download GO annotations in various formats.
 
     Args:
         go_id (Optional[str]): GO term ID to filter by.
-        taxon_id (Optional[int]): NCBI taxonomy ID.
+        taxon_id: Organism as an NCBI taxonomy ID, name or KEGG code (e.g., 9606 or "human").
+        species: Another name for ``taxon_id``; wins if both are given.
         download_format (str): Output format ("tsv", "gaf", or "gpad").
         **kwargs: Additional filter parameters.
 
@@ -213,8 +223,8 @@ def quickgo_download_annotations(
     params = {"downloadFormat": download_format, **kwargs}
     if go_id:
         params["goId"] = go_id
-    if taxon_id:
-        params["taxonId"] = taxon_id
+    if species or taxon_id:
+        params["taxonId"] = species_as(species or taxon_id, "taxon_id")
     return _get_fetcher().get(
         category="annotation",
         endpoint="downloadSearch",

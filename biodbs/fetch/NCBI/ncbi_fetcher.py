@@ -10,6 +10,7 @@ from biodbs.fetch._base import BaseAPIConfig, NameSpace, BaseDataFetcher
 from biodbs.fetch._download import download_binary
 from biodbs.fetch._rate_limit import request_with_retry, get_rate_limiter
 from biodbs.exceptions import raise_for_status
+from biodbs._species import species_as
 from biodbs.data.NCBI._data_model import (
     NCBIBase,
     NCBIGeneEndpoint,
@@ -252,7 +253,7 @@ class NCBI_Fetcher(BaseDataFetcher):
 
         symbols_str = ",".join(symbols)
         endpoint = NCBIGeneEndpoint.GENE_BY_SYMBOL.value.format(
-            symbols=symbols_str, taxon=str(taxon)
+            symbols=symbols_str, taxon=species_as(taxon, "taxon_id")
         )
 
         params = {"page_size": page_size}
@@ -336,7 +337,7 @@ class NCBI_Fetcher(BaseDataFetcher):
             >>> fetcher = NCBI_Fetcher()
             >>> genes = fetcher.get_genes_by_taxon("human", query="kinase")
         """
-        endpoint = NCBIGeneEndpoint.GENE_BY_TAXON.value.format(taxon=str(taxon))
+        endpoint = NCBIGeneEndpoint.GENE_BY_TAXON.value.format(taxon=species_as(taxon, "taxon_id"))
 
         params = {"page_size": page_size}
         if query:
@@ -373,7 +374,7 @@ class NCBI_Fetcher(BaseDataFetcher):
         if not taxons:
             return NCBITaxonomyFetchedData({}, query_taxons=[])
 
-        taxons_str = ",".join(str(t) for t in taxons)
+        taxons_str = ",".join(str(species_as(t, "taxon_id")) for t in taxons)
         endpoint = NCBITaxonomyEndpoint.TAXONOMY_BY_TAXON.value.format(taxons=taxons_str)
 
         params = {"page_size": page_size}
@@ -430,7 +431,7 @@ class NCBI_Fetcher(BaseDataFetcher):
         Returns:
             NCBIGenomeFetchedData with genome reports.
         """
-        endpoint = NCBIGenomeEndpoint.GENOME_BY_TAXON.value.format(taxon=str(taxon))
+        endpoint = NCBIGenomeEndpoint.GENOME_BY_TAXON.value.format(taxon=species_as(taxon, "taxon_id"))
 
         params = {"page_size": page_size}
         if page_token:
@@ -591,43 +592,58 @@ class NCBI_Fetcher(BaseDataFetcher):
 
     _ESEARCH_URL = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi"
 
-    def taxonomy_name_to_id(self, names: List[str]) -> Dict[str, int]:
+    def taxonomy_name_to_id(
+        self, names: List[str], *, within: Optional[Union[int, str]] = None
+    ) -> Dict[str, int]:
         """Resolve scientific names to NCBI taxonomy IDs via E-utilities esearch.
 
         Args:
             names: Scientific names, e.g. ``["Escherichia coli"]``.
+            within: Parent taxon, as a name or taxid, that matches must fall under.
 
         Returns:
             Mapping of each resolved name to its taxid. Names with no hit are omitted.
             Names shared by several taxa (*Bacillus* is a bacterium and an insect) are
-            also omitted, with a warning listing the candidate taxids.
+            also omitted, with a warning listing the candidate taxids; pass e.g.
+            ``within="Bacteria"`` to choose one.
         """
         resolved: Dict[str, int] = {}
-        for name, taxids in self.taxonomy_name_candidates(names).items():
+        for name, taxids in self.taxonomy_name_candidates(names, within=within).items():
             if len(taxids) == 1:
                 resolved[name] = taxids[0]
             else:
                 warnings.warn(
-                    f"{name!r} is the name of several NCBI taxa {taxids}; left unresolved.", stacklevel=2
+                    f"{name!r} is the name of several NCBI taxa {taxids}; left unresolved. "
+                    "Pass within= a parent taxon to choose one.", stacklevel=2
                 )
         return resolved
 
-    def taxonomy_name_candidates(self, names: List[str]) -> Dict[str, List[int]]:
+    def taxonomy_name_candidates(
+        self, names: List[str], *, within: Optional[Union[int, str]] = None
+    ) -> Dict[str, List[int]]:
         """Find every NCBI taxid (up to 20) that has each scientific name.
 
         Args:
             names: Scientific names, e.g. ``["Bacillus"]``.
+            within: Parent taxon, as a name or taxid, that matches must fall under.
 
         Returns:
             Mapping of each name to its taxids. Names with no hit are omitted.
+
+        Raises:
+            ValueError: If NCBI does not know the *within* taxon.
         """
         found: Dict[str, List[int]] = {}
+        subtree = None
+        if within is not None:
+            parent = str(within).replace('"', " ")
+            subtree = f"txid{parent}[Subtree]" if parent.isdigit() else f'"{parent}"[Subtree]'
         for name in names:
             # Quoted, or Entrez reads the brackets in "[Clostridium] scindens" as a field tag.
             quoted = name.replace('"', " ")
             params = {
                 "db": "taxonomy",
-                "term": f'"{quoted}"[Scientific Name]',
+                "term": f'"{quoted}"[Scientific Name]' + (f" AND {subtree}" if subtree else ""),
                 "retmode": "json",
                 "retmax": "20",
             }
@@ -641,7 +657,12 @@ class NCBI_Fetcher(BaseDataFetcher):
             )
             if response.status_code != 200:
                 raise_for_status(response, "NCBI", url=self._ESEARCH_URL)
-            idlist = response.json().get("esearchresult", {}).get("idlist", [])
+            result = response.json().get("esearchresult", {})
+            unknown = [*result.get("errorlist", {}).get("phrasesnotfound", []),
+                       *result.get("warninglist", {}).get("quotedphrasesnotfound", [])]
+            if subtree in unknown:
+                raise ValueError(f"Unknown parent taxon: {within!r}")
+            idlist = result.get("idlist", [])
             if idlist:
                 found[name] = [int(taxid) for taxid in idlist]
         return found
