@@ -111,7 +111,9 @@ def test_live_accuracy_checks_report_dependency_outages(monkeypatch, exc, servic
         def check():
             test_quality.test_live_gene_reference_ids("ensembl", "human", "TP53", "7157")
     else:
-        molecule = SimpleNamespace(results=[{"molecule_structures": {"standard_inchi_key": "ASPIRIN-KEY"}}])
+        molecule = SimpleNamespace(results=[{
+            "molecule_chembl_id": "CHEMBL25", "molecule_structures": {"standard_inchi_key": "ASPIRIN-KEY"},
+        }])
         fetch = Mock(side_effect=exc) if service == "chembl" else Mock(return_value=molecule)
         monkeypatch.setattr(ChEMBL_Fetcher, "get", _require_live_service(fetch))
         if service == "pubchem":

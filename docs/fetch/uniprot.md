@@ -154,6 +154,9 @@ print(mapping)
 # {'TP53': 'P04637', 'BRCA1': 'P38398', 'EGFR': 'P00533', 'MYC': 'P01106'}
 ```
 
+A protein whose main gene name matches wins over one that only lists the name as a synonym
+or locus name. Genes without a match are left out.
+
 ### Map Accessions to Gene Names
 
 ```python

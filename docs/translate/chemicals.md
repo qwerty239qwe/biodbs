@@ -144,7 +144,7 @@ result_dict = translate_chemical_ids(
 |---------|-------------|---------|
 | `name` | Compound name | aspirin |
 | `cid` | PubChem Compound ID | 2244 |
-| `smiles` | SMILES string | CC(=O)OC1=CC=CC=C1C(=O)O |
+| `smiles` | SMILES string, with stereochemistry | C[C@@H](C(=O)O)N |
 | `inchikey` | InChIKey | BSYNRYMUTXBXSQ-UHFFFAOYSA-N |
 | `formula` | Molecular formula | C9H8O4 |
 

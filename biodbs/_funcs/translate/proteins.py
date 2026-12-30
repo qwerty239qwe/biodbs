@@ -11,6 +11,7 @@ from biodbs.fetch.uniprot.funcs import (
     uniprot_map_ids,
 )
 from biodbs.data._base import plain_strings
+from biodbs.data.uniprot._data_model import drop_ferret_ids
 from biodbs.exceptions import APIError
 from biodbs._funcs.translate._id_types import resolve_id_type
 from biodbs._funcs.translate.mappers import ProteinMapper
@@ -144,6 +145,13 @@ def translate_protein_ids(
     return mapper.map(ids, from_type, to_type, return_dict, all_matches=all_matches)
 
 
+def _map_to_target(ids: List[str], from_db: str, to_db: str, organism) -> Dict[str, List[str]]:
+    """Map IDs, using *organism* to spot the ferret IDs that UniProt lists for mouse."""
+    mapping = uniprot_map_ids(ids, from_db=from_db, to_db=to_db)
+    mouse = species_as(organism, "taxon_id") == 10090
+    return {id_: drop_ferret_ids(targets, mouse) for id_, targets in mapping.items()}
+
+
 def _translate_protein_ids(
     ids, from_type, to_type, organism, return_dict, *, reviewed_only=True, all_matches=False,
 ):
@@ -178,7 +186,7 @@ def _translate_protein_ids(
             uniprot_ids = [acc_map[g] for g in ids if g in acc_map]
             if not uniprot_ids:
                 return {} if return_dict else pd.DataFrame(columns=["from", "to"])
-            target_map = uniprot_map_ids(uniprot_ids, from_db="UniProtKB_AC-ID", to_db=to_type)
+            target_map = _map_to_target(uniprot_ids, "UniProtKB_AC-ID", to_type, organism)
             mapping = {
                 g: target_map[acc] if all_matches and return_dict else target_map[acc][0]
                 for g in ids
@@ -211,7 +219,7 @@ def _translate_protein_ids(
             return pd.DataFrame(records)
         # Step 2: UniProt accession → to_type
         uniprot_ids = list(gene_to_acc.values())
-        target_map = uniprot_map_ids(uniprot_ids, from_db="UniProtKB_AC-ID", to_db=to_type)
+        target_map = _map_to_target(uniprot_ids, "UniProtKB_AC-ID", to_type, organism)
         mapping = {
             g: target_map[acc] if all_matches and return_dict else target_map[acc][0]
             for g in ids
@@ -226,7 +234,7 @@ def _translate_protein_ids(
     # "UniProtKB_AC-ID" is only valid as *from_db*; the correct *to_db* for
     # getting UniProt accessions is "UniProtKB" (map_ids extracts primaryAccession).
     effective_to = "UniProtKB" if to_type == "UniProtKB_AC-ID" else to_type
-    mapping_result = uniprot_map_ids(ids, from_db=from_type, to_db=effective_to)
+    mapping_result = _map_to_target(ids, from_type, effective_to, organism)
 
     if return_dict:
         if all_matches:

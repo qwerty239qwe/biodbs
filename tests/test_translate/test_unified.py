@@ -22,17 +22,15 @@ def chemical_services(monkeypatch):
         "molecule_chembl_id": "CHEMBL25",
         "molecule_structures": {"standard_inchi_key": KEY},
     }])
-    lookup = Mock(return_value=molecule)
+    chembl = Mock(return_value=molecule)
     search = Mock(return_value=SimpleNamespace(get_cids=lambda: [2244]))
     properties = Mock(return_value=SimpleNamespace(results=[{
         "CID": 2244, "InChIKey": KEY, "MolecularFormula": "C9H8O4",
     }]))
-    chembl_search = Mock(return_value=molecule)
-    monkeypatch.setattr(chem, "chembl_get_molecule", lookup)
+    monkeypatch.setattr(chem.ChEMBL_Fetcher, "get", chembl)
     monkeypatch.setattr(chem, "pubchem_search_by_inchikey", search)
     monkeypatch.setattr(chem, "pubchem_get_properties", properties)
-    monkeypatch.setattr(chem, "chembl_search_molecules", chembl_search)
-    return lookup, search, properties, chembl_search
+    return chembl, search, properties
 
 
 @pytest.mark.parametrize("mapper_type", [GeneMapper, ChemicalMapper, ProteinMapper])
@@ -88,22 +86,23 @@ def test_wrong_mapper_domain_is_rejected(function, args, mapper):
 
 
 def test_chembl_to_pubchem_is_unified_and_deduplicated(chemical_services):
-    lookup, search, properties, _ = chemical_services
+    chembl, search, properties = chemical_services
     result = chem.translate_chemical_ids(["CHEMBL25", "CHEMBL25"], "chembl_id", "cid")
     assert result.to_dict("list") == {"chembl_id": ["CHEMBL25", "CHEMBL25"], "cid": [2244, 2244]}
-    lookup.assert_called_once_with("CHEMBL25")
+    chembl.assert_called_once_with("molecule", filters={"molecule_chembl_id__in": "CHEMBL25"}, limit=1000)
     search.assert_called_once_with(KEY)
     properties.assert_not_called()
 
 
 def test_cross_database_multiple_targets_share_properties(chemical_services):
-    _, _, properties, chembl_search = chemical_services
+    chembl, _, properties = chemical_services
     result = chem.translate_chemical_ids(
         ["CHEMBL25", "CHEMBL25"], "chembl_id", ["cid", "formula", "chembl_id"], return_dict=True
     )
     assert result == {"CHEMBL25": {"cid": 2244, "formula": "C9H8O4", "chembl_id": "CHEMBL25"}}
     properties.assert_called_once_with(2244, properties=["MolecularFormula", "InChIKey"])
-    chembl_search.assert_called_once_with(KEY, limit=1)
+    chembl.assert_called_with(
+        "molecule", filters={"molecule_structures__standard_inchi_key__in": KEY}, limit=1000)
 
 
 @pytest.mark.parametrize("return_dict", [False, True])
@@ -130,7 +129,7 @@ def test_chemical_wrapper_empty_schema(wrapper, columns, chemical_services):
 
 
 def test_unified_reverse_mapping_rejects_wrong_structure(chemical_services):
-    chemical_services[3].return_value = SimpleNamespace(results=[{
+    chemical_services[0].return_value = SimpleNamespace(results=[{
         "molecule_chembl_id": "CHEMBL_WRONG", "molecule_structures": {"standard_inchi_key": "WRONG"},
     }])
     assert chem.translate_chemical_ids([2244], "cid", "chembl_id", True) == {2244: None}
@@ -261,16 +260,16 @@ def test_reverse_chemical_properties_are_batched_and_matched_by_cid(monkeypatch)
     properties = Mock(return_value=SimpleNamespace(results=[
         {"CID": 3672, "InChIKey": "KEY2"}, {"CID": 2244, "InChIKey": "KEY1"},
     ]))
-    search = Mock(side_effect=lambda key, limit: SimpleNamespace(results=[{
-        "molecule_chembl_id": "CHEMBL25" if key == "KEY1" else "CHEMBL521",
-        "molecule_structures": {"standard_inchi_key": key},
-    }]))
+    chembl = Mock(return_value=SimpleNamespace(results=[
+        {"molecule_chembl_id": "CHEMBL521", "molecule_structures": {"standard_inchi_key": "KEY2"}},
+        {"molecule_chembl_id": "CHEMBL25", "molecule_structures": {"standard_inchi_key": "KEY1"}},
+    ]))
     monkeypatch.setattr(chem, "pubchem_get_properties", properties)
-    monkeypatch.setattr(chem, "chembl_search_molecules", search)
+    monkeypatch.setattr(chem.ChEMBL_Fetcher, "get", chembl)
     result = chem.translate_pubchem_to_chembl([2244, 3672, 2244])
     assert result["chembl_id"].tolist() == ["CHEMBL25", "CHEMBL521", "CHEMBL25"]
     properties.assert_called_once_with([2244, 3672], properties=["InChIKey"])
-    assert search.call_count == 2
+    chembl.assert_called_once()
 
 
 def test_reverse_chemical_outage_does_not_fan_out_retries(monkeypatch):
@@ -279,7 +278,7 @@ def test_reverse_chemical_outage_does_not_fan_out_retries(monkeypatch):
     properties = Mock(side_effect=APIServerError("PubChem unavailable", status_code=503))
     search = Mock()
     monkeypatch.setattr(chem, "pubchem_get_properties", properties)
-    monkeypatch.setattr(chem, "chembl_search_molecules", search)
+    monkeypatch.setattr(chem.ChEMBL_Fetcher, "get", search)
     assert chem.translate_pubchem_to_chembl([2244, 3672], True) == {2244: None, 3672: None}
     properties.assert_called_once()
     search.assert_not_called()

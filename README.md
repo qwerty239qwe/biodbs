@@ -697,7 +697,7 @@ results = fetcher.search_by_gene("TP53", organism=9606)
 |---------|-------------|---------|
 | `cid` | PubChem Compound ID | 2244 |
 | `name` | Compound name | aspirin |
-| `smiles` | SMILES string | CC(=O)OC1=CC=CC=C1C(=O)O |
+| `smiles` | SMILES string, with stereochemistry | C[C@@H](C(=O)O)N |
 | `inchikey` | InChIKey | BSYNRYMUTXBXSQ-UHFFFAOYSA-N |
 
 ### Protein IDs (via UniProt)

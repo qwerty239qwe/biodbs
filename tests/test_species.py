@@ -11,6 +11,7 @@ import biodbs.fetch
 import biodbs.translate
 from biodbs import Species
 from biodbs._funcs._species import resolve_species
+from biodbs.data.uniprot.data import UniProtSearchResult
 from biodbs.fetch.EnrichR import funcs as enrichr
 from biodbs.fetch.EnrichR.enrichr_fetcher import EnrichR_Fetcher
 from biodbs.fetch.KEGG import funcs as kegg
@@ -60,11 +61,11 @@ def _uniprot(monkeypatch, value, name="organism"):
 
 
 def _uniprot_translation(monkeypatch, value, name="organism"):
-    search = Mock(return_value=SimpleNamespace(entries=[]))
+    search = Mock(return_value=UniProtSearchResult({"results": []}))
     monkeypatch.setattr(UniProt_Fetcher, "search", search)
     with pytest.warns(UserWarning, match="No result"):
         translate_protein_ids(["CDC28"], "gene_symbol", "uniprot_id", **{name: value})
-    return search.call_args.args[0].split(" AND ")[1]
+    return search.call_args.kwargs["query"].split(" AND ")[1]
 
 
 def _quickgo(monkeypatch, value, name="taxon_id"):

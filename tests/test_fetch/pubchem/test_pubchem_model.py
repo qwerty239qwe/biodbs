@@ -54,6 +54,20 @@ class TestPUGRestModel:
         )
         assert "compound/smiles/" in model.build_path()
 
+    @pytest.mark.parametrize("namespace,text", [("smiles", "C/C=C/C"), ("smiles", "C#C"), ("smiles", "[Na+].[Cl-]"), ("name", "a/b")])
+    def test_text_that_would_break_the_url_is_sent_as_a_parameter(self, namespace, text):
+        model = PUGRestModel(domain="compound", namespace=namespace, identifiers=[text], output="JSON")
+
+        assert model.build_path() == f"compound/{namespace}/JSON"
+        assert model.build_query_params() == {namespace: text}
+
+    def test_structure_search_sends_such_smiles_as_a_parameter_too(self):
+        model = PUGRestModel(domain="compound", namespace="fastsimilarity_2d", search_type="smiles",
+                             identifiers="C#C", operation="cids", output="JSON", threshold=90)
+
+        assert model.build_path() == "compound/fastsimilarity_2d/smiles/cids/JSON"
+        assert model.build_query_params() == {"smiles": "C#C", "Threshold": 90}
+
     def test_compound_inchikey_lookup(self):
         """Test compound lookup by InChIKey."""
         model = PUGRestModel(

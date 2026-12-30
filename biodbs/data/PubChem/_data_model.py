@@ -279,14 +279,8 @@ class PUGRestModel(BaseModel):
             # Structure search: /compound/fastsimilarity_2d/smiles/CCCC/cids/JSON
             if self.search_type:
                 parts.append(self.search_type)
-            if self.identifiers:
-                ids = self._format_identifiers()
-                parts.append(ids)
-        else:
-            # Regular lookup
-            if self.identifiers:
-                ids = self._format_identifiers()
-                parts.append(ids)
+        if self.identifiers and not self._breaks_url():
+            parts.append(self._format_identifiers())
 
         # Add operation
         if self.operation:
@@ -302,6 +296,10 @@ class PUGRestModel(BaseModel):
 
         return "/".join(parts)
 
+    def _breaks_url(self) -> bool:
+        """Whether an identifier, such as the SMILES ``C/C=C/C``, only works as a query parameter."""
+        return any(character in self._format_identifiers() for character in "/#?%+")
+
     def _format_identifiers(self) -> str:
         """Format identifiers for URL."""
         if isinstance(self.identifiers, list):
@@ -311,6 +309,8 @@ class PUGRestModel(BaseModel):
     def build_query_params(self) -> Dict[str, Any]:
         """Build query parameters for PUG REST."""
         params = {}
+        if self.identifiers and self._breaks_url():
+            params[self.search_type or self.namespace] = self._format_identifiers()
         if self.threshold is not None:
             params["Threshold"] = self.threshold
         if self.max_records is not None:
@@ -399,43 +399,3 @@ PubChemDomain = PUGRestDomain
 PubChemNamespace = PUGRestNamespace
 PubChemOperation = PUGRestOperation
 PubChemOutput = PUGRestOutput
-
-
-if __name__ == "__main__":
-    # Test PUG REST model
-    print("=== PUG REST Tests ===")
-    model = PUGRestModel(
-        domain="compound",
-        namespace="cid",
-        identifiers=[2244],
-        output="JSON"
-    )
-    print(f"Basic path: {model.build_path()}")
-
-    prop_model = PUGRestModel(
-        domain="compound",
-        namespace="cid",
-        identifiers=[2244, 3672],
-        operation="property",
-        properties=["MolecularFormula", "MolecularWeight"],
-        output="JSON"
-    )
-    print(f"Property path: {prop_model.build_path()}")
-
-    # Test PUG View model
-    print("\n=== PUG View Tests ===")
-    view_model = PUGViewModel(
-        record_type="compound",
-        record_id=2244,
-        output="JSON"
-    )
-    print(f"View path: {view_model.build_path()}")
-
-    view_model_heading = PUGViewModel(
-        record_type="compound",
-        record_id=2244,
-        output="JSON",
-        heading="Safety and Hazards"
-    )
-    print(f"View with heading: {view_model_heading.build_path()}")
-    print(f"Query params: {view_model_heading.build_query_params()}")

@@ -233,7 +233,7 @@ def test_ncbi_repeated_page_token_fails_instead_of_looping():
 def test_chembl_search_hit_requires_matching_structure(key):
     with patch("biodbs._funcs.translate.chem.pubchem_get_properties",
                return_value=SimpleNamespace(results=[{"InChIKey": "ASPIRIN-KEY"}])), \
-         patch("biodbs._funcs.translate.chem.chembl_search_molecules", return_value=SimpleNamespace(
+         patch("biodbs._funcs.translate.chem.ChEMBL_Fetcher.get", return_value=SimpleNamespace(
              results=[{"molecule_chembl_id": "CHEMBL_WRONG",
                        "molecule_structures": {"standard_inchi_key": key}}]
          )):
@@ -241,8 +241,8 @@ def test_chembl_search_hit_requires_matching_structure(key):
 
 
 def test_chembl_pubchem_cross_reference_is_not_used_as_a_compound_id():
-    with patch("biodbs._funcs.translate.chem.chembl_get_molecule", return_value=SimpleNamespace(
-        results=[{"cross_references": [{"xref_src": "PubChem", "xref_id": "999999"}],
+    with patch("biodbs._funcs.translate.chem.ChEMBL_Fetcher.get", return_value=SimpleNamespace(
+        results=[{"molecule_chembl_id": "CHEMBL25", "cross_references": [{"xref_src": "PubChem", "xref_id": "999999"}],
                   "molecule_structures": {"standard_inchi_key": "ASPIRIN-KEY"}}]
     )), patch("biodbs._funcs.translate.chem.pubchem_search_by_inchikey",
               return_value=SimpleNamespace(get_cids=lambda: [2244])):

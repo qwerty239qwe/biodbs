@@ -299,3 +299,36 @@ class TestSequenceModel:
         assert seq.length == 100
         assert seq.molWeight == 11000
         assert seq.value.startswith("MEEP")
+
+
+def test_ensembl_gene_id_is_the_gene_not_the_transcript():
+    """UniProt's Ensembl cross-reference is a transcript, with the gene among its properties."""
+    xref = {"database": "Ensembl", "id": "ENST00000269305.9",
+            "properties": [{"key": "ProteinId", "value": "ENSP00000269305.4"},
+                           {"key": "GeneId", "value": "ENSG00000141510.20"}]}
+    entry = {"primaryAccession": "P04637", "uniProtKBCrossReferences": [xref]}
+
+    data = UniProtFetchedData({"results": [entry]})
+
+    assert data.entries[0].ensembl_gene_id == "ENSG00000141510"
+    assert data.as_dataframe().loc[0, "ensembl_gene_id"] == "ENSG00000141510"
+    assert data.entries[0].get_xref("Ensembl") == "ENST00000269305.9"  # the raw reference is unchanged
+
+
+def test_ensembl_gene_id_is_none_without_a_gene():
+    xref = {"database": "Ensembl", "id": "ENST00000269305.9"}
+    for xrefs in ([], [xref]):
+        data = UniProtFetchedData({"results": [{"primaryAccession": "P1", "uniProtKBCrossReferences": xrefs}]})
+        assert data.entries[0].ensembl_gene_id is None
+
+
+@pytest.mark.parametrize("genes, tax_id, expected", [
+    (["ENSMPUG00000009017", "ENSMUSG00000059552.14"], 10090, "ENSMUSG00000059552"),
+    (["ENSMPUG00000009017"], 10090, None),
+    (["ENSMPUG00000009017"], 9669, "ENSMPUG00000009017"),  # a protein that is from a ferret
+])
+def test_ensembl_gene_id_is_not_the_ferret_gene_uniprot_lists_for_mouse(genes, tax_id, expected):
+    xrefs = [{"database": "Ensembl", "id": "T", "properties": [{"key": "GeneId", "value": gene}]} for gene in genes]
+    entry = UniProtEntry(primaryAccession="P02340", organism={"scientificName": "x", "taxonId": tax_id}, uniProtKBCrossReferences=xrefs)
+
+    assert entry.ensembl_gene_id == expected
