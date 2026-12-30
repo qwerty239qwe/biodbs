@@ -4,6 +4,7 @@ from biodbs.fetch.SILVA.funcs import (
     silva_download_classifier,
     silva_download_file,
     silva_get_citation,
+    silva_get_taxa,
     silva_get_readme,
     silva_get_version,
     silva_list_archive_releases,
@@ -18,6 +19,7 @@ __all__ = [
     "silva_list_archive_releases",
     "silva_get_readme",
     "silva_get_citation",
+    "silva_get_taxa",
     "silva_download_file",
     "silva_download_classifier",
 ]

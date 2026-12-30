@@ -83,6 +83,21 @@ nested path for the classifier you need. Do not hard-code a release folder under
 `current`: old release folders can disappear when SILVA publishes a new release.
 For reproducible analyses, record the exact release and use its archived files.
 
+## All Taxa
+
+```python
+from biodbs.fetch import silva_get_taxa
+
+taxa = silva_get_taxa()
+taxa.as_dataframe()  # columns: id, name, taxid
+taxa["2"]["name"]  # "Archaea"
+```
+
+This covers the SSU taxonomy from domain to genus. Names are full paths, such as
+`Bacteria;...;Escherichia-Shigella`, because many names occur more than once. SILVA has no NCBI
+taxids for its taxa, so `taxid` is empty. To combine it with other databases, see
+[One table for all databases](../taxonomy/mapping.md#one-table-for-all-databases).
+
 ## Convenience Functions
 
 ```python

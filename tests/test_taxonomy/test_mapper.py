@@ -13,8 +13,12 @@ class FakeTaxdump:
         self._ranks = ranks or {}
         self._lineages = lineages or {}
 
-    def taxid_for_name(self, name):
-        return self._by_name.get(name.lower())
+    def resolve(self, taxid):
+        return taxid
+
+    def taxids_for_name(self, name, within=None):
+        taxid = self._by_name.get(name.lower())
+        return [] if taxid is None else [taxid]
 
     def rank(self, taxid):
         return self._ranks.get(taxid)

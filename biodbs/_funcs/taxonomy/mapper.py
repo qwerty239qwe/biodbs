@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import warnings
 from dataclasses import asdict, dataclass
-from typing import Iterable
+from functools import lru_cache
+from typing import Iterable, Mapping
 
 import pandas as pd
 
+from biodbs._funcs.taxonomy.ncbi_dump import NCBITaxonomy
 from biodbs.data._base import plain_strings
+from biodbs.data._taxa import TaxaFetchedData
 
 MAPPING_COLUMNS = [
     "query",
@@ -75,7 +78,9 @@ class TaxonomyMapper:
 
         # 1. hub taxid: GTDB crosswalk (lineage sources) -> taxdump -> online NCBI
         if source == "gtdb" and name in self.gtdb_crosswalk:
-            record.hub_taxid = self.gtdb_crosswalk[name]
+            taxid = self.gtdb_crosswalk[name]
+            # GTDB releases are frozen; NCBI may have merged the taxid since.
+            record.hub_taxid = taxid if self.taxdump is None else self.taxdump.resolve(taxid)
             record.match_type = "gtdb-crosswalk"
         elif taxids := self._taxdump_taxids(name, within):
             self._set_taxid(record, taxids, "taxdump")
@@ -96,7 +101,7 @@ class TaxonomyMapper:
             # help once NCBI knows the exact name: it may be a different species.
             fuzzy = match.match_type == "FUZZY"
             if match.canonical_name and match.match_type != "HIGHERRANK" and not (fuzzy and record.hub_taxid):
-                record.canonical_name = getattr(match, "accepted_name", None) or match.canonical_name
+                record.canonical_name = match.accepted_name or match.canonical_name
                 record.rank = record.rank or (match.rank.lower() if match.rank else None)
                 if fuzzy:
                     record.name_status = "fuzzy"
@@ -117,13 +122,7 @@ class TaxonomyMapper:
         return record
 
     def _taxdump_taxids(self, name: str, within: str | int | None) -> list[int]:
-        if self.taxdump is None:
-            return []
-        options = {} if within is None else {"within": within}
-        if hasattr(self.taxdump, "taxids_for_name"):
-            return self.taxdump.taxids_for_name(name, **options)
-        taxid = self.taxdump.taxid_for_name(name, **options)
-        return [] if taxid is None else [taxid]
+        return [] if self.taxdump is None else self.taxdump.taxids_for_name(name, within)
 
     def _ncbi_taxids(self, name: str, within: str | int | None) -> list[int]:
         if self.ncbi_fetcher is None:
@@ -183,3 +182,90 @@ def merge_on_hub(
     left[null_key] = left["hub_taxid"].isna()
     right[null_key] = False
     return left.merge(right, on=["hub_taxid", null_key], how=how, suffixes=suffixes).drop(columns=[null_key])
+
+
+def merge_taxa(
+    tables: Mapping[str, TaxaFetchedData | pd.DataFrame],
+    taxdump: NCBITaxonomy,
+    wide: bool = True,
+) -> pd.DataFrame:
+    """Put the taxa of several databases in one table, linked by NCBI taxid.
+
+    Args:
+        tables: ``{column name: taxa}``, where taxa is the result of a ``*_get_taxa``
+            function or any DataFrame with the columns ``id``, ``name``, and ``taxid``.
+        taxdump: the NCBI taxonomy from :func:`load_taxdump`.
+        wide: return one row per NCBI species or genus and one column per database. Set
+            False for one row per database ID, with how it was matched (``match_type``).
+
+    Strains count towards their species, and taxids that NCBI has merged are updated. Taxa
+    without a taxid are matched by name; if the name is a path such as
+    ``"Bacteria;...;Escherichia"``, only within its first part. A name shared by several
+    taxa stays unmatched.
+
+    In the wide table several IDs are joined by ``;``, those whose name matches NCBI's first.
+    A database that stops at genus, such as SILVA, shows the genus's ID on the row of each
+    species. Taxa above genus and unmatched taxa appear only with ``wide=False``.
+
+    Example:
+        >>> ncbi = load_taxdump(ncbi_download_taxdump("data/"))
+        >>> table = merge_taxa({"kegg": kegg_get_taxa(), "homd": homd_get_taxa()}, ncbi)
+    """
+    frames = []
+    for database, taxa in tables.items():
+        frame = taxa if isinstance(taxa, pd.DataFrame) else taxa.as_dataframe()
+        frames.append(pd.DataFrame({
+            "database": database,
+            "id": frame["id"].astype(str),
+            "name": frame["name"].fillna("").astype(str),
+            "taxid": pd.to_numeric(frame["taxid"], errors="coerce").astype("Int64"),
+        }))
+    links = pd.concat(frames, ignore_index=True)
+
+    def taxid_by_name(name: str) -> int | None:
+        *parents, name = name.split(";")
+        if parents and not taxdump.taxids_for_name(parents[0]):
+            return None
+        taxids = taxdump.taxids_for_name(name, within=parents[0] if parents else None)
+        return taxids[0] if len(taxids) == 1 else None
+
+    @lru_cache(maxsize=None)
+    def at_rank(taxid: int | None, rank: str) -> int | None:
+        """The ancestor of *taxid*, or itself, at *rank*."""
+        while taxid and taxid != 1:
+            if taxdump.rank(taxid) == rank:
+                return taxid
+            taxid = taxdump.parent(taxid)
+        return None
+
+    def column(taxids: Iterable[int | None], rank: str) -> pd.api.extensions.ExtensionArray:
+        return pd.array([at_rank(taxid, rank) for taxid in taxids], dtype="Int64")
+
+    published = links["taxid"].notna()
+    taxids = [taxdump.resolve(taxid) if known else taxid_by_name(name)
+              for known, taxid, name in zip(published, links["taxid"], links["name"])]
+    taxids = [taxid if taxid in taxdump.parents else None for taxid in taxids]  # NCBI deletes some
+    links["taxid"] = pd.array(taxids, dtype="Int64")
+    links["match_type"] = published.map({True: "published", False: "name"}).where(links["taxid"].notna(), "none")
+    links["ncbi_name"] = [taxdump.name(taxid) if taxid else None for taxid in taxids]
+    links["rank"] = [taxdump.rank(taxid) if taxid else None for taxid in taxids]
+    links["species_taxid"] = column(taxids, "species")
+    links["genus_taxid"] = column(taxids, "genus")
+    if not wide:
+        return plain_strings(links[["database", "id", "name", "match_type", "taxid", "ncbi_name",
+                                    "rank", "species_taxid", "genus_taxid"]])
+
+    links["key"] = links["species_taxid"].fillna(links["genus_taxid"])
+    # GTDB splits species into "coli", "coli_E", ...; the suffix is not a different name.
+    links["other_name"] = links["name"].str.replace(r"_[A-Z]+\b", "", regex=True) != links["ncbi_name"]
+    table = (links.dropna(subset=["key"]).sort_values(["other_name", "id"])
+             .pivot_table(index="key", columns="database", values="id", aggfunc=";".join)
+             .reindex(columns=list(tables)))
+    genus = column(table.index, "genus")
+    for database, species in links.groupby("database")["species_taxid"]:
+        if species.isna().all():  # stops at genus
+            table[database] = pd.Series(genus, index=table.index).map(table[database])
+    table.insert(0, "name", [taxdump.name(taxid) for taxid in table.index])
+    table.insert(1, "rank", [taxdump.rank(taxid) for taxid in table.index])
+    table.insert(2, "genus_taxid", genus)
+    return plain_strings(table.rename_axis(index="taxid", columns=None).reset_index())

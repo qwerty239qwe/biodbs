@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-import csv
 import gzip
 import tempfile
-from collections import Counter, defaultdict
+from collections import Counter
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urljoin
@@ -97,24 +96,26 @@ class GTDB_Fetcher:
         metadata is downloaded to a temporary file and streamed; bac120 is about
         290 MB, so call this once and reuse the returned mapping.
         """
-        # ponytail: majority vote per species; good enough for a name->taxid hub join.
-        votes: dict[str, Counter] = defaultdict(Counter)
+        votes: Counter[tuple[str, str]] = Counter()
         with tempfile.TemporaryDirectory() as tmp:
             path = self.download_metadata(domain, tmp, release)
             opener = gzip.open if path.suffix == ".gz" else open
-            with opener(path, "rt", encoding="utf-8", newline="") as handle:
-                rows = csv.reader(handle, delimiter="\t")
-                header = next(rows)
+            with opener(path, "rt", encoding="utf-8") as handle:
+                header = next(handle).rstrip("\n").split("\t")
                 lineage_col = header.index("gtdb_taxonomy")
                 taxid_col = header.index(
                     "ncbi_species_taxid" if "ncbi_species_taxid" in header else "ncbi_taxid"
                 )
-                for row in rows:
-                    _, marker, species = row[lineage_col].rpartition("s__")
-                    taxid = row[taxid_col].strip()
-                    if marker and species.strip() and taxid.isdigit():
-                        votes[species.strip()][int(taxid)] += 1
-        return {species: counter.most_common(1)[0][0] for species, counter in votes.items()}
+                needed = max(lineage_col, taxid_col) + 1  # leave the remaining columns unsplit
+                for line in handle:
+                    row = line.split("\t", needed)
+                    votes[row[lineage_col], row[taxid_col].strip()] += 1
+        best: dict[str, tuple[int, int]] = {}
+        for (lineage, taxid), count in votes.items():
+            species = lineage.rpartition("s__")[2].strip()
+            if species and taxid.isdigit() and count > best.get(species, (0, 0))[0]:
+                best[species] = (count, int(taxid))
+        return {species: taxid for species, (_, taxid) in best.items()}
 
     def get_tree(self, domain: str = "bac120", release: str = "latest") -> GTDBTextData:
         """Fetch GTDB tree text for bac120 or ar53."""
@@ -191,7 +192,6 @@ class GTDB_Fetcher:
         suffix: str | tuple[str, ...] = "",
     ) -> str:
         domain = self._validate_domain(domain)
-        # ponytail: GTDB currently has one file per (domain, keyword, suffix); rank matches if layout expands.
         for item in self.list_release_files(release):
             name = item.name.lower()
             if domain in name and keyword in name and (not suffix or name.endswith(suffix)):

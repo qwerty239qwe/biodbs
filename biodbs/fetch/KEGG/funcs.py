@@ -3,6 +3,7 @@
 from typing import List, Optional, Union
 
 from biodbs._species import Species, species_as
+from biodbs.data._taxa import TaxaFetchedData
 from biodbs.data.KEGG.data import KEGGFetchedData
 from biodbs.fetch.KEGG.kegg_fetcher import KEGG_Fetcher
 
@@ -200,6 +201,17 @@ def kegg_link(
     return _get_fetcher().get(
         operation="link", target_db=target_db, source_db=source
     )
+
+
+def kegg_get_taxa() -> TaxaFetchedData:
+    """Get every KEGG organism by its code (such as ``hsa``), with its NCBI taxid.
+
+    Many of the taxids are strains, not species.
+    """
+    taxids = {link["source_id"].removeprefix("gn:"): link["target_id"].removeprefix("taxid:")
+              for link in kegg_link("taxonomy", "genome")}
+    genomes = (genome["description"].partition("; ") for genome in kegg_list("genome"))
+    return TaxaFetchedData((code, name, taxids.get(code)) for code, _, name in genomes)
 
 
 def kegg_ddi(drug_entries: List[str]) -> KEGGFetchedData:

@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from biodbs.data._taxa import TaxaFetchedData
 from biodbs.data.GTDB import GTDBFileListData, GTDBTableData, GTDBTextData
 from biodbs.fetch.GTDB.gtdb_fetcher import GTDB_Fetcher
 
@@ -58,6 +59,19 @@ def gtdb_get_metadata(domain: str = "bac120", release: str = "latest") -> GTDBTa
 def gtdb_ncbi_crosswalk(domain: str = "bac120", release: str = "latest") -> dict[str, int]:
     """Map GTDB species names to NCBI taxids (majority vote from GTDB metadata)."""
     return _get_fetcher().ncbi_crosswalk(domain, release)
+
+
+def gtdb_get_taxa(release: str = "latest") -> TaxaFetchedData:
+    """Get every GTDB species, bacterial and archaeal, with its NCBI taxid.
+
+    GTDB does not publish one taxid per species, so this is the one most of its genomes
+    carry (see :func:`gtdb_ncbi_crosswalk`). Downloads about 290 MB.
+    """
+    return TaxaFetchedData(
+        (f"s__{species}", species, taxid)
+        for domain in ("ar53", "bac120")
+        for species, taxid in gtdb_ncbi_crosswalk(domain, release).items()
+    )
 
 
 def gtdb_get_tree(domain: str = "bac120", release: str = "latest") -> GTDBTextData:

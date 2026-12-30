@@ -20,3 +20,9 @@ def test_versioned_homd_16s_listing():
 def test_momd_16s_listing_uses_momd_host():
     names = HOMD_Fetcher().list_16s_refseq("5.1", "momd").names()
     assert "MOMD_16S_rRNA_RefSeq_V5.1.fasta" in names
+
+
+def test_taxon_table_has_ncbi_taxids():
+    taxa = HOMD_Fetcher().get_taxon_table().as_dataframe().set_index("HMT-ID")
+    assert len(taxa) > 500
+    assert taxa.loc["HMT-0574", ["Genus", "Species", "NCBI Taxon ID"]].tolist() == ["Escherichia", "coli", "562"]

@@ -117,3 +117,20 @@ def test_mapper_picks_the_taxon_inside_within(bacilli):
     assert result.loc[0, ["hub_taxid", "match_type"]].tolist() == [1386, "taxdump"]
     with pytest.warns(UserWarning, match="within="):
         mapper.map_names(["Bacillus"])
+
+
+def test_archive_member_order_does_not_change_the_result(tmp_path):
+    (tmp_path / "other.dmp").write_text("not\t|\ttaxonomy\t|\n")
+    tar_path = tmp_path / "taxdump.tar.gz"
+    with tarfile.open(tar_path, "w:gz") as archive:
+        archive.add(tmp_path / "other.dmp", arcname="./other.dmp")
+        for name in ("merged.dmp", "names.dmp", "nodes.dmp"):
+            archive.add(FIXTURES / name, arcname=f"./{name}")
+    assert load_taxdump(tar_path) == load_taxdump(FIXTURES)
+
+
+def test_gtdb_crosswalk_taxid_merged_by_ncbi_is_updated():
+    mapper = TaxonomyMapper(taxdump=load_taxdump(FIXTURES), gtdb_crosswalk={"Escherichia coli": 999999})
+    record = mapper.resolve("Escherichia coli", source="gtdb")
+    assert record.hub_taxid == 562
+    assert record.match_type == "gtdb-crosswalk"

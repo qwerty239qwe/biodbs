@@ -184,3 +184,12 @@ def test_ncbi_crosswalk_maps_species_to_majority_species_taxid(gzipped_metadata)
 def test_ncbi_crosswalk_supports_releases_without_species_taxids(gzipped_metadata):
     gzipped_metadata(("gtdb_taxonomy", "ncbi_taxid"), ("d__Bacteria;s__Escherichia coli", "562"))
     assert GTDB_Fetcher().ncbi_crosswalk() == {"Escherichia coli": 562}
+
+
+def test_ncbi_crosswalk_treats_quotes_as_text(gzipped_metadata):
+    gzipped_metadata(
+        ("ncbi_organism_name", "gtdb_taxonomy", "ncbi_taxid"),
+        ('"Candidatus X', "d__Bacteria;s__Unclosed quote", "10"),
+        ("Escherichia coli", "d__Bacteria;s__Escherichia coli", "562"),
+    )
+    assert GTDB_Fetcher().ncbi_crosswalk() == {"Unclosed quote": 10, "Escherichia coli": 562}

@@ -7,15 +7,17 @@ from ``biodbs.fetch.ncbi_download_taxdump``). Pure standard library.
 from __future__ import annotations
 
 import io
+import sys
 import tarfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable
 
 
-def _split_dmp(line: str) -> list[str]:
-    # Rows look like: "562\t|\tEscherichia coli\t|\t\t|\tscientific name\t|"
-    return [cell.strip() for cell in line.rstrip("\n").rstrip("|").split("\t|\t")]
+# Rows look like: "562\t|\tEscherichia coli\t|\t\t|\tscientific name\t|"
+# The full files have about 10 million rows, so split only the columns needed, inline.
+_SEPARATOR = "\t|\t"
+_ROW_END = "\t|\n"
 
 
 @dataclass
@@ -74,21 +76,24 @@ class NCBITaxonomy:
 
 def _feed_nodes(tax: NCBITaxonomy, lines: Iterable[str]) -> None:
     for line in lines:
-        cells = _split_dmp(line)
+        cells = line.rstrip(_ROW_END).split(_SEPARATOR, 3)
         if len(cells) < 3:
             continue
-        taxid, parent, rank = int(cells[0]), int(cells[1]), cells[2]
-        tax.parents[taxid] = parent
-        tax.ranks[taxid] = rank
+        taxid = int(cells[0])
+        tax.parents[taxid] = int(cells[1])
+        tax.ranks[taxid] = sys.intern(cells[2])  # a few dozen distinct ranks
 
 
 def _feed_names(tax: NCBITaxonomy, lines: Iterable[str]) -> None:
+    previous, taxid = "", 0
     for line in lines:
-        cells = _split_dmp(line)
+        cells = line.rstrip(_ROW_END).split(_SEPARATOR, 4)
         if len(cells) < 4:
             continue
-        taxid, name_txt, name_class = int(cells[0]), cells[1], cells[3]
-        scientific = name_class == "scientific name"
+        if cells[0] != previous:  # rows are grouped by taxid; share one int among them
+            previous, taxid = cells[0], int(cells[0])
+        name_txt = cells[1].strip()
+        scientific = cells[3] == "scientific name"
         if scientific:
             tax.names[taxid] = name_txt
         # index every name class (scientific + synonyms + equivalents) for lookup
@@ -110,10 +115,9 @@ def _feed_names(tax: NCBITaxonomy, lines: Iterable[str]) -> None:
 
 def _feed_merged(tax: NCBITaxonomy, lines: Iterable[str]) -> None:
     for line in lines:
-        cells = _split_dmp(line)
-        if len(cells) < 2:
-            continue
-        tax.merged[int(cells[0])] = int(cells[1])
+        cells = line.rstrip(_ROW_END).split(_SEPARATOR, 2)
+        if len(cells) >= 2:
+            tax.merged[int(cells[0])] = int(cells[1])
 
 
 def load_taxdump(source: str | Path) -> NCBITaxonomy:
@@ -128,11 +132,12 @@ def load_taxdump(source: str | Path) -> NCBITaxonomy:
                     feed(tax, handle)
     else:
         with tarfile.open(path, "r:*") as archive:
-            for filename, feed in readers.items():
-                member = next((m for m in archive.getmembers() if Path(m.name).name == filename), None)
-                if member is None:
-                    continue
-                extracted = archive.extractfile(member)
+            # Take members in archive order: going back means decompressing from the start.
+            for member in archive:
+                feed = readers.pop(Path(member.name).name, None)
+                extracted = archive.extractfile(member) if feed else None
                 if extracted is not None:
                     feed(tax, io.TextIOWrapper(extracted, encoding="utf-8"))
+                if not readers:
+                    break
     return tax

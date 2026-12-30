@@ -1,8 +1,13 @@
 """Convenience functions for SILVA."""
 
+import gzip
+import re
+import tempfile
 from pathlib import Path
 
+from biodbs.data._taxa import TaxaFetchedData
 from biodbs.data.SILVA import SILVAFileListData, SILVAReleaseListData, SILVATextData
+from biodbs.exceptions import APIValidationError
 from biodbs.fetch.SILVA.silva_fetcher import SILVA_Fetcher
 
 _fetcher: SILVA_Fetcher | None = None
@@ -38,6 +43,26 @@ def silva_get_readme() -> SILVATextData:
 def silva_get_citation() -> SILVATextData:
     """Fetch current SILVA CITATION.txt."""
     return _get_fetcher().get_citation()
+
+
+def silva_get_taxa() -> TaxaFetchedData:
+    """Get every taxon of the current SILVA SSU taxonomy, from domain down to genus.
+
+    Names are full paths, such as ``"Bacteria;...;Escherichia-Shigella"``, because many
+    names occur more than once. SILVA has no NCBI taxids for its taxa, so ``taxid`` is None;
+    :func:`biodbs.taxonomy.merge_taxa` matches them by name.
+    """
+    folder = "Exports/taxonomy"
+    for name in silva_list_current_files(folder).names():
+        if re.fullmatch(r"tax_slv_ssu_[\d.]+\.txt\.gz", name):
+            break
+    else:
+        raise APIValidationError("SILVA", detail=f"No SSU taxonomy file found in {folder}.")
+    with tempfile.TemporaryDirectory() as tmp:
+        path = silva_download_file(f"{folder}/{name}", tmp)
+        with gzip.open(path, "rt", encoding="utf-8") as handle:
+            rows = [line.split("\t") for line in handle]
+    return TaxaFetchedData((id_, path.rstrip(";"), None) for path, id_, *_ in rows)
 
 
 def silva_download_file(

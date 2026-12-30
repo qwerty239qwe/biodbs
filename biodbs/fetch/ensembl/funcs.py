@@ -5,6 +5,7 @@ without needing to instantiate the fetcher class directly.
 """
 
 from typing import List, Optional, Union
+from biodbs.data._taxa import TaxaFetchedData
 from biodbs.data.Ensembl.data import EnsemblFetchedData
 
 # Module-level fetcher instance (lazy initialization)
@@ -777,3 +778,16 @@ def ensembl_get_species_info(
         >>> print(len(data.results))
     """
     return _get_fetcher().get_species_info(division=division)
+
+
+def ensembl_get_taxa() -> TaxaFetchedData:
+    """Get every Ensembl genome by its name (such as ``homo_sapiens``), with its NCBI taxid.
+
+    Covers all six divisions. A species can have several genomes, and many taxids are strains.
+    """
+    divisions = ("Vertebrates", "Metazoa", "Plants", "Fungi", "Protists", "Bacteria")
+    return TaxaFetchedData(
+        (genome["name"], genome["display_name"], genome["taxon_id"])
+        for division in divisions
+        for genome in ensembl_get_species_info(f"Ensembl{division}").results[0]["species"]
+    )

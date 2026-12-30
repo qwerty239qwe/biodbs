@@ -72,6 +72,80 @@ combined = merge_on_hub(silva_df, gtdb_df, suffixes=("_silva", "_gtdb"))
 Unresolved rows never match one another. The default outer join keeps them as
 separate rows; an inner join includes only matching, non-missing taxids.
 
+The join needs the same taxid on both sides, so both tables must be at the same rank.
+SILVA's taxa stop at genus and GTDB's are species, so the join above finds no matches
+until you replace each species taxid with its genus. `merge_taxa`, below, does that.
+
+## One table for all databases
+
+Every database has a function that fetches all its taxa as `id`, `name`, and NCBI `taxid`.
+`merge_taxa` puts them in one table:
+
+```python
+from biodbs.fetch import (
+    ensembl_get_taxa,
+    gtdb_get_taxa,
+    homd_get_taxa,
+    kegg_get_taxa,
+    ncbi_download_taxdump,
+    silva_get_taxa,
+)
+from biodbs.taxonomy import load_taxdump, merge_taxa
+
+ncbi = load_taxdump(ncbi_download_taxdump("data/"))  # needs about 2.5 GB of memory
+
+table = merge_taxa({
+    "gtdb": gtdb_get_taxa(),  # downloads about 290 MB
+    "silva": silva_get_taxa(),
+    "kegg": kegg_get_taxa(),
+    "ensembl": ensembl_get_taxa(),
+    "homd": homd_get_taxa(),
+}, ncbi)
+```
+
+The table has one row per NCBI species or genus and one column per database. Strains count
+towards their species, and several IDs are joined by `;`:
+
+| taxid | name | rank | genus_taxid | gtdb | silva | kegg | ensembl | homd |
+| ---: | --- | --- | ---: | --- | --- | --- | --- | --- |
+| 2190 | Methanocaldococcus jannaschii | species | 196118 | s__Methanocaldococcus jannaschii | 57706 | mja | methanocaldococcus_jannaschii_dsm_2661_gca_000091665 | |
+
+Pass `wide=False` for one row per database ID instead, with its NCBI taxon, rank, species,
+and genus. Its `match_type` says where the link comes from: `published` by the database,
+matched by `name`, or `none`. Taxa above genus appear only there.
+
+You can leave databases out, or add your own: any DataFrame with the columns `id`, `name`,
+and `taxid` works. Rows without a taxid are matched by name.
+
+| Database | IDs | With a taxid | Matched by |
+| --- | ---: | ---: | --- |
+| GTDB v232 | 199,923 | 199,923 | The NCBI taxid most of its genomes carry |
+| Ensembl 116 | 34,076 | 34,076 | Its taxid |
+| SILVA 144 | 12,405 | 9,036 | Name, within the same domain |
+| KEGG | 11,962 | 11,962 | Its taxid |
+| HOMD 4.3.1 | 900 | 844 | Its taxid (836) or name (8) |
+
+On 2026-12-29 this gave 58,413 species and genera, 15,179 of them in at least two of GTDB,
+KEGG, Ensembl, and HOMD.
+
+Know these limits before relying on the table:
+
+- A GTDB link says how NCBI labels the genomes. About 1,000 GTDB species carry the taxid of
+  a species from another genus because of mislabelled genomes. IDs whose name matches NCBI's
+  are listed first.
+- SILVA stops at genus, so its column shows the genus's ID on the row of each species. SILVA
+  taxa without an NCBI counterpart, such as `Escherichia-Shigella` and `Incertae Sedis`, stay
+  empty.
+- GBIF is not included. Its API matches one name per request, about 0.2 s each.
+
+The databases change over time. To get the same table every time, save what you fetched.
+`scripts/build_taxonomy_table.py` in the biodbs repository does that: it writes both tables
+and keeps every download in the folder, so later runs need no network.
+
+```bash
+python scripts/build_taxonomy_table.py data/taxonomy
+```
+
 ## What each field means
 
 - `hub_taxid` — the canonical NCBI taxonomy id; the join key across databases.

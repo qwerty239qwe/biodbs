@@ -175,3 +175,53 @@ def test_download_16s_refseq_with_explicit_filename(monkeypatch, tmp_path):
     assert seen["url"] == (
         "https://www.homd.org/ftp/16S_rRNA_refseq/HOMD_16S_rRNA_RefSeq/V15.22/custom.fasta"
     )
+
+
+# Links and first lines as served by homd.org: pages about a table come before its data file.
+LIVE_DOWNLOADS = """
+<html><body>
+<a href="/taxa/taxon_table">Taxon Table</a>
+<a href="/taxa/tax_hierarchy">Taxonomy Tree</a>
+<a href="/genome/genome_table">Genome Table</a>
+<a href="/phage/phage_table">Genomes with Phages</a>
+<a href="/genome/crispr_table">CRISPR-Cas</a>
+<a href="/download/dld_taxtable_all/browser">Tab Delimited Text (View in browser)</a>
+<a href="/download/dld_taxtable_all/text">Tab Delimited Text (Save to file)</a>
+<a href="/download/dld_tax/browser/hierarchy">Tab Delimited Text (View in browser)</a>
+<a href="/download/dld_tax/text/hierarchy">Tab Delimited Text (Save to file)</a>
+<a href="/download/dld_tax/browser/lineage">Tab Delimited Text (View in browser)</a>
+<a href="/download/dld_tax/text/lineage">Tab Delimited Text (Save to file)</a>
+<a href="https://homd.org/ftp/taxonomy/HOMD_Compare_V4.2_V3.1_Taxonomy.csv">V4.2 and V3.1 (csv)</a>
+<a href="/download/download_file?filename=/x/genome_tableV11.03.csv">genome_tableV11.03.csv</a>
+<a href="/download/dld_phage_table/text">Tab Delimited Text (Save to file)</a>
+<a href="/download/dld_crispr_table/text">Tab Delimited Text (Save to file)</a>
+</body></html>
+"""
+
+
+@pytest.mark.parametrize("method, link", [
+    ("get_taxon_table", "/download/dld_taxtable_all/text"),
+    ("get_taxonomic_hierarchy", "/download/dld_tax/text/hierarchy"),
+    ("get_hmt_lineage", "/download/dld_tax/text/lineage"),
+    ("get_genome_metadata", "/download/download_file?filename=/x/genome_tableV11.03.csv"),
+    ("get_phage_table", "/download/dld_phage_table/text"),
+    ("get_crispr_table", "/download/dld_crispr_table/text"),
+])
+def test_tables_come_from_data_files_not_web_pages(monkeypatch, method, link):
+    def fake_request(url, **kwargs):
+        if url.endswith("/download/download/all"):
+            return DummyResponse(text=LIVE_DOWNLOADS)
+        title = "" if url.endswith(".csv") else "HOMD.org Taxon Data::No Filter Applied Date: 2026-12-29\n"
+        return DummyResponse(text=f"{title}HMT-ID\tname\nHMT-0001\tBartonella\n")  # tabs even in .csv
+
+    monkeypatch.setattr("biodbs.fetch.HOMD.homd_fetcher.request_with_retry", fake_request)
+    table = getattr(HOMD_Fetcher(), method)()
+    assert table.url.endswith(link)
+    assert table.rows == [{"HMT-ID": "HMT-0001", "name": "Bartonella"}]
+
+
+def test_get_table_rejects_a_web_page(monkeypatch):
+    monkeypatch.setattr("biodbs.fetch.HOMD.homd_fetcher.request_with_retry",
+                        lambda url: DummyResponse(text="\n<!DOCTYPE html>\n<html></html>"))
+    with pytest.raises(APIValidationError, match="web page"):
+        HOMD_Fetcher().get_table("taxa/taxon_table")

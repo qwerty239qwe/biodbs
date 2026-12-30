@@ -76,6 +76,19 @@ Without `filename`, `download_16s_refseq` selects the unaligned `.fasta` referen
 (not the `.aligned.fasta`/`.p9.fasta` variants); `download_16s_taxonomy` selects the
 `.qiime.taxonomy` sidecar. Pin an explicit `version` for reproducible pipelines.
 
+## All Taxa
+
+```python
+from biodbs.fetch import homd_get_taxa
+
+taxa = homd_get_taxa()
+taxa.as_dataframe()  # columns: id, name, taxid
+taxa["HMT-0574"]["taxid"]  # 562
+```
+
+`taxid` is empty for the few taxa that HOMD does not link to NCBI. To combine it with other databases, see
+[One table for all databases](../taxonomy/mapping.md#one-table-for-all-databases).
+
 ## Convenience Functions
 
 ```python

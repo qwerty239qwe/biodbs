@@ -118,7 +118,7 @@ The archive itself is the reusable full reference. On later runs, call
 `load_taxdump("data/ncbi/new_taxdump.tar.gz")` without downloading it again.
 With no online fetchers attached, this mapper resolves locally. Downloading the
 archive does not build a SQLite file: `load_taxdump()` loads dictionaries into
-RAM. Expect substantial memory use for the full reference.
+RAM. The full reference took about 17 s and 2.5 GB of memory on 2026-12-29.
 
 If you need SQL queries without loading the archive on each run, export the
 loaded dictionaries once. This avoids computing/storing a lineage string for
@@ -148,7 +148,8 @@ Keep the original archive as the authoritative snapshot.
 
 NCBI taxonomy is not an automatic SILVA/GTDB/GBIF crosswalk. Mapping another
 source needs its identifiers/names and, where available, an explicit crosswalk.
-See [Taxonomy Mapping](../taxonomy/mapping.md).
+To build one for GTDB, SILVA, KEGG, Ensembl, and HOMD, see
+[One table for all databases](../taxonomy/mapping.md#one-table-for-all-databases).
 
 ## Query later without a network connection
 
