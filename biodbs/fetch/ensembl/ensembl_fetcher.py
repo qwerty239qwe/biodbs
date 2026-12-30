@@ -1087,28 +1087,3 @@ class Ensembl_Fetcher(BaseDataFetcher):
             strain_collection=strain_collection,
             hide_strain_info=hide_strain_info,
         )
-
-
-if __name__ == "__main__":
-    fetcher = Ensembl_Fetcher()
-
-    # Test lookup
-    print("=== Lookup TP53 ===")
-    gene = fetcher.lookup("ENSG00000141510", expand=True)
-    print(f"Gene: {gene.results[0].get('display_name')}")
-    print(f"Biotype: {gene.results[0].get('biotype')}")
-
-    # Test sequence
-    print("\n=== Get CDS Sequence ===")
-    seq = fetcher.get_sequence("ENST00000269305", sequence_type="cds")
-    print(f"Sequence length: {len(seq.text)} characters")
-
-    # Test xrefs
-    print("\n=== Cross References ===")
-    xrefs = fetcher.get_xrefs("ENSG00000141510", external_db="HGNC")
-    print(f"Found {len(xrefs)} cross-references")
-
-    # Test variation
-    print("\n=== Variant Info ===")
-    var = fetcher.get_variation("human", "rs56116432")
-    print(f"Variant: {var.results[0].get('name', 'N/A')}")

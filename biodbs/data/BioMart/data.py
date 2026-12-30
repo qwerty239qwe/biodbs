@@ -1,6 +1,6 @@
 """BioMart fetched data and data manager classes."""
 
-from biodbs.data._base import BaseFetchedData, plain_strings, BaseDBManager
+from biodbs.data._base import BaseDBManager, BaseFetchedData, plain_strings
 from typing import Literal, Optional, List, Dict, Any
 import pandas as pd
 import polars as pl

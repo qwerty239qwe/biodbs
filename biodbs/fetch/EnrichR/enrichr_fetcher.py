@@ -504,23 +504,3 @@ class EnrichR_Fetcher(BaseDataFetcher):
         """
         library = f"WikiPathway_{year}_Human"
         return self.enrich(genes, library)
-
-
-if __name__ == "__main__":
-    fetcher = EnrichR_Fetcher()
-
-    # Test get libraries
-    print("=== Available Libraries ===")
-    libs = fetcher.get_libraries()
-    print(f"Found {len(libs)} libraries")
-    kegg_libs = libs.search("KEGG")
-    print(f"KEGG libraries: {kegg_libs.get_library_names()}")
-
-    # Test enrichment
-    print("\n=== KEGG Enrichment ===")
-    genes = ["TP53", "BRCA1", "EGFR", "MYC", "KRAS", "AKT1", "PIK3CA"]
-    result = fetcher.enrich_kegg(genes)
-    print(f"Found {len(result)} terms")
-    top = result.top_terms(5)
-    for term in top.get_enrichment_terms():
-        print(f"  {term.term_name}: p={term.adjusted_p_value:.2e}")

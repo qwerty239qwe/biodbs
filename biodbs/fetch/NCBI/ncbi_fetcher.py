@@ -299,7 +299,7 @@ class NCBI_Fetcher(BaseDataFetcher):
             endpoint = endpoint.replace("dataset_report", "product_report")
         data = self._make_request(endpoint, params=params)
         reports = list(data.get("reports", []))
-        warnings = list(data.get("warnings", []))
+        notices = list(data.get("warnings", []))
         token = data.get("next_page_token")
         seen = set()
         while token:
@@ -308,9 +308,9 @@ class NCBI_Fetcher(BaseDataFetcher):
             seen.add(token)
             page = self._make_request(endpoint, params={**params, "page_token": token})
             reports.extend(page.get("reports", []))
-            warnings.extend(page.get("warnings", []))
+            notices.extend(page.get("warnings", []))
             token = page.get("next_page_token")
-        return NCBIGeneFetchedData({**data, "reports": reports, "warnings": warnings,
+        return NCBIGeneFetchedData({**data, "reports": reports, "warnings": notices,
                                    "next_page_token": None}, query_ids=query_ids)
 
     def get_genes_by_taxon(
@@ -666,28 +666,3 @@ class NCBI_Fetcher(BaseDataFetcher):
             if idlist:
                 found[name] = [int(taxid) for taxid in idlist]
         return found
-
-
-if __name__ == "__main__":
-    fetcher = NCBI_Fetcher()
-
-    # Test version
-    print("=== API Version ===")
-    version = fetcher.get_version()
-    print(f"Version: {version}")
-
-    # Test gene by ID
-    print("\n=== Gene by ID ===")
-    genes = fetcher.get_genes_by_id([7157, 672])
-    print(genes.summary())
-
-    # Test gene by symbol
-    print("\n=== Gene by Symbol ===")
-    genes = fetcher.get_genes_by_symbol(["TP53", "BRCA1"], taxon="human")
-    print(f"Found {len(genes)} genes")
-    print(f"ID mapping: {genes.to_id_mapping()}")
-
-    # Test taxonomy
-    print("\n=== Taxonomy ===")
-    tax = fetcher.get_taxonomy([9606, 10090])
-    print(tax.as_dataframe())

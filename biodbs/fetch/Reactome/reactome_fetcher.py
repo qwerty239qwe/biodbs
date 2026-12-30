@@ -963,29 +963,3 @@ class Reactome_Fetcher(BaseDataFetcher):
             raise_for_status(response, "Reactome", url=url)
 
         return response.json()
-
-
-if __name__ == "__main__":
-    fetcher = Reactome_Fetcher()
-
-    # Test database version
-    print("=== Database Version ===")
-    version = fetcher.get_database_version()
-    print(f"Version: {version}")
-
-    # Test species
-    print("\n=== Species ===")
-    species = fetcher.get_species_main()
-    print(f"Main species: {species.get_species_names()[:5]}")
-
-    # Test top pathways
-    print("\n=== Top Pathways ===")
-    pathways = fetcher.get_pathways_top("Homo sapiens")
-    print(f"Found {len(pathways)} top-level pathways")
-    print(f"Examples: {pathways.get_pathway_names()[:5]}")
-
-    # Test analysis
-    print("\n=== Pathway Analysis ===")
-    genes = ["TP53", "BRCA1", "EGFR", "MYC", "KRAS", "AKT1", "PIK3CA"]
-    result = fetcher.analyze(genes)
-    print(result.summary())

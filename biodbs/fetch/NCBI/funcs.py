@@ -324,7 +324,7 @@ def ncbi_translate_gene_ids(
     elif from_type in ("entrez_id", "gene_id", "ncbi_gene_id"):
         int_ids = [int(i) for i in ids]
         genes = fetcher.get_genes_by_id(int_ids, **report)
-    elif from_type in ("refseq_accession", "refseq_mrna", "refseq", "refseq_protein"):
+    elif from_type in _REFSEQ_TYPES:
         # Datasets reports do not identify which accession matched each gene.
         # Query each unique accession separately rather than guessing a batch association.
         results = []

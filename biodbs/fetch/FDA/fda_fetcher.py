@@ -302,20 +302,3 @@ class FDA_Fetcher(BaseDataFetcher):
             )
         self._data_manager.flush_metadata()
         return self._data_manager.storage_path / f"{filename}.jsonl"
-
-
-if __name__ == "__main__":
-    fetcher = FDA_Fetcher(storage_path="./temp")
-    params = dict(search={"receivedate": "[20040101+TO+20081231]"}, limit=3)
-    data = fetcher.get(category="drug", endpoint="event", **params)
-
-    print(data.show_valid_columns())
-    print(data.format_results(columns=["receivedate", "patient.patientonsetage", 
-                                       "patient.patientsex", "patient.drug.medicinalproduct", 
-                                       "patient.drug.drugindication"]))
-    
-    print(data.as_dataframe(columns=["receivedate", "patient.patientonsetage"],))
-
-    batch_data = fetcher.get_all(category="drug", endpoint="event", max_records=4500, **params)
-    print(batch_data.as_dataframe(columns=["receivedate", "patient.patientonsetage"],))
-    print(f"#results: {len(batch_data.results)}")

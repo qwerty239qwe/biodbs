@@ -343,32 +343,3 @@ class QuickGO_Fetcher(BaseDataFetcher):
 
         self._data_manager.flush_metadata()
         return self._data_manager.storage_path / f"{filename}.jsonl"
-
-
-if __name__ == "__main__":
-    fetcher = QuickGO_Fetcher()
-
-    # Test ontology search
-    print("=== Ontology Search ===")
-    data = fetcher.get(category="ontology", endpoint="search", query="apoptosis", limit=5)
-    print(f"Found {len(data.results)} results")
-    print(data.show_columns())
-
-    # Test get GO term by ID
-    print("\n=== Get GO Term ===")
-    data = fetcher.get(category="ontology", endpoint="terms/{ids}", ids=["GO:0008150"])
-    print(f"Found {len(data.results)} results")
-    if data.results:
-        print(f"Term: {data.results[0].get('name', 'N/A')}")
-
-    # Test annotation search
-    print("\n=== Annotation Search ===")
-    data = fetcher.get(
-        category="annotation",
-        endpoint="search",
-        goId="GO:0006915",
-        taxonId=9606,
-        limit=10
-    )
-    print(f"Found {len(data.results)} results (total: {data.get_total_hits()})")
-    print(data.show_columns())

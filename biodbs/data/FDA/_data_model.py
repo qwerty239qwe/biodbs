@@ -2,7 +2,7 @@ from enum import Enum
 from pathlib import Path
 import re
 import yaml
-from pydantic import BaseModel, model_validator, ConfigDict, ValidationError
+from pydantic import BaseModel, model_validator, ConfigDict
 from typing import Dict, Any, Optional
 
 
@@ -1463,21 +1463,3 @@ class FDAModel(BaseModel):
                     )
 
         return self
-
-
-if __name__ == "__main__":
-    valid_model = FDAModel(
-        category="drug",
-        endpoint="event",
-        search={"patient.patientsex": "1"},
-    )
-
-    try:
-        invalid_model = FDAModel(
-            category="drug", endpoint="event", search={"strength": "10"}
-        )
-    except ValidationError as e:
-        print(e)
-
-    print(valid_model)
-    print(valid_model.model_dump())
