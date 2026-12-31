@@ -275,7 +275,7 @@ def _chemical_records(ids, from_type, to_types):
     for source in ids:
         cid = resolved[source]
         row = fetched.get(cid, {})
-        record = {from_type: source, "cid": cid}
+        record = {from_type: source, "cid": source if cid is None and from_type == "cid" else cid}
         for target in to_types:
             if target == "chembl_id":
                 record[target] = chembl_ids.get(cid)

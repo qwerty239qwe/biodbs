@@ -68,7 +68,8 @@ mapping = fetcher.gene_to_uniprot(["TP53", "BRCA1", "EGFR"])
 ## Naming an organism
 
 Every convenience function that takes an organism accepts any of these spellings, and converts it
-to the one its database expects:
+to the one its database expects. The exception is the `biomart_*` functions, which take BioMart's
+own names, such as `mmusculus`:
 
 | Spelling | Example |
 |----------|---------|

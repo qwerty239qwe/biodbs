@@ -32,6 +32,11 @@ _BLAST_DB_URL = "https://ftp.ncbi.nlm.nih.gov/blast/db/"
 _TAXDUMP_URL = "https://ftp.ncbi.nlm.nih.gov/pub/taxonomy/new_taxdump/"
 
 
+def _species_level(taxon) -> str:
+    """Name a species, as our taxon ID for yeast is a strain: right for its genes, but not its genomes."""
+    return str(taxon if str(taxon).isdigit() else species_as(taxon, "scientific_name"))
+
+
 class NCBI_APIConfig(BaseAPIConfig):
     """API configuration for NCBI Datasets.
 
@@ -374,7 +379,7 @@ class NCBI_Fetcher(BaseDataFetcher):
         if not taxons:
             return NCBITaxonomyFetchedData({}, query_taxons=[])
 
-        taxons_str = ",".join(str(species_as(t, "taxon_id")) for t in taxons)
+        taxons_str = ",".join(_species_level(taxon) for taxon in taxons)
         endpoint = NCBITaxonomyEndpoint.TAXONOMY_BY_TAXON.value.format(taxons=taxons_str)
 
         params = {"page_size": page_size}
@@ -431,7 +436,7 @@ class NCBI_Fetcher(BaseDataFetcher):
         Returns:
             NCBIGenomeFetchedData with genome reports.
         """
-        endpoint = NCBIGenomeEndpoint.GENOME_BY_TAXON.value.format(taxon=species_as(taxon, "taxon_id"))
+        endpoint = NCBIGenomeEndpoint.GENOME_BY_TAXON.value.format(taxon=_species_level(taxon))
 
         params = {"page_size": page_size}
         if page_token:

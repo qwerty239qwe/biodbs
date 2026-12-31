@@ -58,6 +58,10 @@ def test_gene_to_uniprot_knows_locus_names_and_entries_for_several_genes(monkeyp
     assert mapping == {"YBR160W": "P00546", "YBR1211": "P00546", "H4C2": "P62805"}
 
 
+def test_gene_to_uniprot_ignores_spaces_around_a_name(queries):
+    assert UniProt_Fetcher().gene_to_uniprot([" TCF3 "]) == {" TCF3 ": "P15923"}
+
+
 def test_gene_to_uniprot_uses_unreviewed_entries_only_when_allowed_and_needed(queries):
     fetcher = UniProt_Fetcher()
 

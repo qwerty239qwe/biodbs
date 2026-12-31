@@ -488,9 +488,11 @@ def _translate_via_ensembl(
     else:
         # ── External → Ensembl stable ID ────────────────────────────────────
         # Resolve the symbol to a gene, then reuse the stable-ID translation path.
+        # A bare number also matches other databases, so say when it is an Entrez ID.
+        external_db = "EntrezGene" if from_type == "EntrezGene" else None
         for id_val in dict.fromkeys(ids):
             try:
-                data = ensembl_get_xrefs_symbol(ensembl_species, id_val)
+                data = ensembl_get_xrefs_symbol(ensembl_species, id_val, external_db=external_db)
                 ensembl_id = next((xref.get("id") for xref in data.results
                                    if xref.get("type", "gene") == "gene" and xref.get("id")), None)
                 to_val = ensembl_id

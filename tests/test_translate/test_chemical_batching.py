@@ -138,3 +138,13 @@ def test_many_chembl_ids_need_few_requests_and_any_case_works(monkeypatch):
 
     assert result == {source: i for i, source in enumerate(ids, start=1)}
     assert get.call_count == 3
+
+
+@pytest.mark.filterwarnings("error")
+def test_an_invalid_cid_stays_visible_and_leaves_the_others_alone(monkeypatch):
+    monkeypatch.setattr(chem, "pubchem_get_properties", Mock(side_effect=properties))
+
+    frame = chem.translate_chemical_ids(["1", "2", "x1"], "cid", "smiles")
+
+    assert frame["cid"].tolist() == [1, 2, "x1"]
+    assert frame["smiles"].tolist() == ["smiles-1", "smiles-2", None]

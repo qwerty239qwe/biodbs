@@ -597,7 +597,7 @@ class UniProt_Fetcher(BaseDataFetcher):
             missing = [gene for gene in dict.fromkeys(gene_names) if gene not in mapping]
             for start in range(0, len(missing), _MAX_TERMS):
                 batch = missing[start:start + _MAX_TERMS]
-                names = " OR ".join('gene_exact:"%s"' % re.sub(r'["\\]', "", str(gene)) for gene in batch)
+                names = " OR ".join('gene_exact:"%s"' % re.sub(r'["\\]', "", str(gene).strip()) for gene in batch)
                 query = " AND ".join([f"({names})", *([_organism_filter(organism)] if organism else []), f"reviewed:{reviewed}"])
                 primary, other = {}, {}
                 for entry in self.search_all(query, fields="accession,gene_names", max_results=100_000).entries:
@@ -607,7 +607,7 @@ class UniProt_Fetcher(BaseDataFetcher):
                         for name in [*(listed.synonyms or []), *(listed.orderedLocusNames or []), *(listed.orfNames or [])]:
                             other.setdefault(name.value.casefold(), entry.primaryAccession)
                 for gene in batch:
-                    name = str(gene).casefold()
+                    name = str(gene).strip().casefold()
                     if accession := primary.get(name) or other.get(name):
                         mapping[gene] = accession
         return {gene: mapping[gene] for gene in gene_names if gene in mapping}

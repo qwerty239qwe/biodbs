@@ -143,6 +143,20 @@ def test_organisms_outside_species_still_reach_the_service(service, value, expec
     assert service(monkeypatch, value=value) == expected
 
 
+@pytest.mark.parametrize("value,expected", [
+    *[(value, "Saccharomyces cerevisiae") for value in YEAST if not str(value).isdigit()],
+    (559292, "559292"), ("4932", "4932"), ("human", "Homo sapiens"), ("dog", "dog"),
+])
+def test_ncbi_taxonomy_and_genomes_use_the_species_not_the_lab_strain(value, expected, monkeypatch):
+    request = Mock(return_value={})
+    monkeypatch.setattr(NCBI_Fetcher, "_make_request", request)
+
+    NCBI_Fetcher().get_taxonomy([value])
+    NCBI_Fetcher().get_genome_by_taxon(value)
+
+    assert [call.args[0].split("/")[2] for call in request.call_args_list] == [expected, expected]
+
+
 def test_zebrafish_uses_enrichrs_own_name_for_it(monkeypatch):
     assert _enrichr(monkeypatch, "zebrafish") == _enrichr(monkeypatch, "fish") == "FishEnrichr"
 

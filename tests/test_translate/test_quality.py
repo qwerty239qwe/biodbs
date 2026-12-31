@@ -229,6 +229,15 @@ def test_ncbi_repeated_page_token_fails_instead_of_looping():
             fetcher.get_genes_by_id([7157])
 
 
+@pytest.mark.parametrize("from_type,database", [("entrez_id", "EntrezGene"), ("gene_symbol", None)])
+def test_ensembl_is_told_which_ids_are_entrez_ids(from_type, database):
+    # Ensembl matches a bare number in any database: 1956 also finds CHRNA2.
+    with patch("biodbs.fetch.ensembl.funcs.ensembl_get_xrefs_symbol", return_value=SimpleNamespace(
+        results=[{"id": "ENSG00000146648", "type": "gene"}])) as lookup:
+        translate_gene_ids(["1956"], from_type, "ensembl_gene_id", database="ensembl")
+    assert lookup.call_args.kwargs.get("external_db") == database
+
+
 @pytest.mark.parametrize("key", [None, "OTHER-STRUCTURE"])
 def test_chembl_search_hit_requires_matching_structure(key):
     with patch("biodbs._funcs.translate.chem.pubchem_get_properties",
