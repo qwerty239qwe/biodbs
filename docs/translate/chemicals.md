@@ -95,7 +95,8 @@ are resolved once, and properties for reverse mappings are batched by unique CID
 The KEGG route accepts one target type and requires a KEGG compound/drug namespace
 on one side. Types are `kegg_compound`/`compound`, `kegg_drug`/`drug`, `pubchem_sid`,
 and `chebi`. `cid` is rejected by this route. Prefixed source IDs and target IDs
-are preserved; dictionary output selects the first match per source. Empty inputs
+are preserved in DataFrames; dictionary output selects the first match per source and
+is keyed by the IDs you passed. Input IDs may omit the KEGG prefix. Empty inputs
 make no request unless `bulk=True`. Legacy `translate_chemical_ids_kegg` still
 interprets empty input as a whole-database query.
 
@@ -143,7 +144,7 @@ result_dict = translate_chemical_ids(
 |---------|-------------|---------|
 | `name` | Compound name | aspirin |
 | `cid` | PubChem Compound ID | 2244 |
-| `smiles` | SMILES string | CC(=O)OC1=CC=CC=C1C(=O)O |
+| `smiles` | SMILES string, with stereochemistry | C[C@@H](C(=O)O)N |
 | `inchikey` | InChIKey | BSYNRYMUTXBXSQ-UHFFFAOYSA-N |
 | `formula` | Molecular formula | C9H8O4 |
 

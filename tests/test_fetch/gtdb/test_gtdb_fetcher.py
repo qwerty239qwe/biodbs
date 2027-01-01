@@ -1,5 +1,7 @@
 """Offline tests for GTDB fetcher."""
 
+import gzip
+
 import pytest
 
 from biodbs.fetch.GTDB.gtdb_fetcher import GTDB_Fetcher
@@ -129,27 +131,65 @@ def test_download_file_keeps_existing(tmp_path, monkeypatch):
     assert calls == [("https://data.gtdb.ecogenomic.org/releases/latest/VERSION.txt", True)]
 
 
-class _FakeTable:
-    def __init__(self, rows):
-        self._rows = rows
+# Current releases publish metadata only as .tsv.gz.
+CURRENT_LISTING = """
+<a href="ar53_metadata.tsv.gz">ar53_metadata.tsv.gz</a>
+<a href="bac120_metadata.tsv.gz">bac120_metadata.tsv.gz</a>
+<a href="bac120_taxonomy.tsv">bac120_taxonomy.tsv</a>
+"""
 
-    def __iter__(self):
-        return iter(self._rows)
+
+@pytest.fixture
+def gzipped_metadata(monkeypatch):
+    def publish(*rows):
+        table = "\n".join("\t".join(row) for row in rows) + "\n"
+
+        def fake(url, **kwargs):
+            if url.endswith("/"):
+                return DummyResponse(text=CURRENT_LISTING)
+            assert url.endswith("bac120_metadata.tsv.gz")
+            return DummyResponse(text="not text", content=gzip.compress(table.encode()))
+
+        monkeypatch.setattr("biodbs.fetch.GTDB.gtdb_fetcher.request_with_retry", fake)
+        monkeypatch.setattr("biodbs.fetch._download.request_with_retry", fake)
+
+    return publish
 
 
-def test_ncbi_crosswalk_maps_species_to_majority_taxid(monkeypatch):
-    rows = [
-        {"gtdb_taxonomy": "d__Bacteria;...;s__Escherichia coli", "ncbi_taxid": "562"},
-        {"gtdb_taxonomy": "d__Bacteria;...;s__Escherichia coli", "ncbi_taxid": "562"},
-        {"gtdb_taxonomy": "d__Bacteria;...;s__Escherichia coli", "ncbi_taxid": "9999"},
-        {"gtdb_taxonomy": "d__Bacteria;...;s__Bacteroides fragilis", "ncbi_taxid": "817"},
-        {"gtdb_taxonomy": "d__Bacteria;...;s__", "ncbi_taxid": "1"},  # unnamed species: skip
-    ]
-    fetcher = GTDB_Fetcher()
-    monkeypatch.setattr(fetcher, "get_metadata", lambda domain="bac120", release="latest": _FakeTable(rows))
+def test_get_metadata_reads_gzipped_table(gzipped_metadata):
+    gzipped_metadata(("accession", "ncbi_taxid"), ("GB_1", "562"))
+    assert GTDB_Fetcher().get_metadata().rows == [{"accession": "GB_1", "ncbi_taxid": "562"}]
 
-    crosswalk = fetcher.ncbi_crosswalk()
 
-    assert crosswalk["Escherichia coli"] == 562  # majority vote over 562,562,9999
-    assert crosswalk["Bacteroides fragilis"] == 817
-    assert "" not in crosswalk
+def test_download_metadata_finds_gzipped_file(gzipped_metadata, tmp_path):
+    gzipped_metadata(("accession",), ("GB_1",))
+    path = GTDB_Fetcher().download_metadata("bac120", tmp_path)
+    assert path.name == "bac120_metadata.tsv.gz"
+    assert gzip.decompress(path.read_bytes()) == b"accession\nGB_1\n"
+
+
+def test_ncbi_crosswalk_maps_species_to_majority_species_taxid(gzipped_metadata):
+    gzipped_metadata(
+        ("accession", "gtdb_taxonomy", "ncbi_species_taxid", "ncbi_taxid"),
+        ("1", "d__Bacteria;s__Escherichia coli", "562", "83333"),  # strain-level ncbi_taxid
+        ("2", "d__Bacteria;s__Escherichia coli", "562", "511145"),
+        ("3", "d__Bacteria;s__Escherichia coli", "9999", "511145"),
+        ("4", "d__Bacteria;s__Bacteroides fragilis", "817", "817"),
+        ("5", "d__Bacteria;s__", "1", "1"),  # unnamed species
+        ("6", "d__Bacteria;s__Unmapped sp1", "none", "none"),
+    )
+    assert GTDB_Fetcher().ncbi_crosswalk() == {"Escherichia coli": 562, "Bacteroides fragilis": 817}
+
+
+def test_ncbi_crosswalk_supports_releases_without_species_taxids(gzipped_metadata):
+    gzipped_metadata(("gtdb_taxonomy", "ncbi_taxid"), ("d__Bacteria;s__Escherichia coli", "562"))
+    assert GTDB_Fetcher().ncbi_crosswalk() == {"Escherichia coli": 562}
+
+
+def test_ncbi_crosswalk_treats_quotes_as_text(gzipped_metadata):
+    gzipped_metadata(
+        ("ncbi_organism_name", "gtdb_taxonomy", "ncbi_taxid"),
+        ('"Candidatus X', "d__Bacteria;s__Unclosed quote", "10"),
+        ("Escherichia coli", "d__Bacteria;s__Escherichia coli", "562"),
+    )
+    assert GTDB_Fetcher().ncbi_crosswalk() == {"Unclosed quote": 10, "Escherichia coli": 562}

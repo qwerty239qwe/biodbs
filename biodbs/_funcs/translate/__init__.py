@@ -1,6 +1,6 @@
 """Translation/conversion functions for biological identifiers."""
 
-from biodbs._funcs._species import Species, resolve_species
+from biodbs._species import Species, resolve_species
 from biodbs._funcs.translate._id_types import GeneIDType, TranslationDatabase, resolve_id_type
 from biodbs._funcs.translate.genes import (
     translate_gene_ids,

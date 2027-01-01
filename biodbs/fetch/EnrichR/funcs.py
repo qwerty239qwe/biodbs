@@ -1,26 +1,30 @@
 """Convenience functions for EnrichR gene set enrichment analysis."""
 
 from typing import Dict, List, Optional
+from biodbs._species import Species
 from biodbs.data.EnrichR.data import EnrichRFetchedData, EnrichRLibrariesData
-from biodbs.fetch.EnrichR.enrichr_fetcher import EnrichR_Fetcher
+from biodbs.fetch.EnrichR.enrichr_fetcher import EnrichR_Fetcher, enrichr_organism
 
 # Module-level fetcher instance (lazy initialization)
 _fetcher: Optional[EnrichR_Fetcher] = None
 
 
-def _get_fetcher(organism: str = "human") -> EnrichR_Fetcher:
+def _get_fetcher(organism: Species | str | int = "human") -> EnrichR_Fetcher:
     """Get or create the module-level fetcher instance."""
     global _fetcher
-    if _fetcher is None or _fetcher._organism != organism.lower():
+    if _fetcher is None or _fetcher._organism != enrichr_organism(organism):
         _fetcher = EnrichR_Fetcher(organism=organism)
     return _fetcher
 
 
-def enrichr_get_libraries(organism: str = "human") -> EnrichRLibrariesData:
+def enrichr_get_libraries(
+    organism: Species | str | int = "human", *, species: Species | str | int | None = None
+) -> EnrichRLibrariesData:
     """Get available gene set libraries.
 
     Args:
         organism (str): Target organism (human, mouse, fly, yeast, worm, fish).
+        species: Another name for ``organism``; wins if both are given.
 
     Returns:
         EnrichRLibrariesData containing library statistics including
@@ -31,14 +35,16 @@ def enrichr_get_libraries(organism: str = "human") -> EnrichRLibrariesData:
         >>> kegg = libs.search("KEGG")
         >>> print(kegg.get_library_names())
     """
-    return _get_fetcher(organism).get_libraries()
+    return _get_fetcher(species or organism).get_libraries()
 
 
 def enrichr_enrich(
     genes: List[str],
     library: str,
-    organism: str = "human",
+    organism: Species | str | int = "human",
     description: str = "biodbs gene list",
+    *,
+    species: Species | str | int | None = None,
 ) -> EnrichRFetchedData:
     """Perform gene set enrichment analysis.
 
@@ -47,6 +53,7 @@ def enrichr_enrich(
         library (str): Name of the gene set library (e.g., "KEGG_2021_Human").
         organism (str): Target organism (human, mouse, fly, yeast, worm, fish).
         description (str): Description for the gene list.
+        species: Another name for ``organism``; wins if both are given.
 
     Returns:
         EnrichRFetchedData containing enrichment results with
@@ -58,14 +65,16 @@ def enrichr_enrich(
         >>> top = result.top_terms(5)
         >>> print(top.get_term_names())
     """
-    return _get_fetcher(organism).enrich(genes, library, description)
+    return _get_fetcher(species or organism).enrich(genes, library, description)
 
 
 def enrichr_enrich_multiple(
     genes: List[str],
     libraries: List[str],
-    organism: str = "human",
+    organism: Species | str | int = "human",
     description: str = "biodbs gene list",
+    *,
+    species: Species | str | int | None = None,
 ) -> Dict[str, EnrichRFetchedData]:
     """Perform enrichment analysis against multiple libraries.
 
@@ -74,6 +83,7 @@ def enrichr_enrich_multiple(
         libraries (List[str]): List of library names to query.
         organism (str): Target organism.
         description (str): Description for the gene list.
+        species: Another name for ``organism``; wins if both are given.
 
     Returns:
         Dictionary mapping library names to EnrichRFetchedData objects.
@@ -87,7 +97,7 @@ def enrichr_enrich_multiple(
         >>> for lib, data in results.items():
         ...     print(f"{lib}: {len(data)} terms")
     """
-    return _get_fetcher(organism).enrich_multiple(genes, libraries, description)
+    return _get_fetcher(species or organism).enrich_multiple(genes, libraries, description)
 
 
 def enrichr_enrich_with_background(
@@ -121,7 +131,9 @@ def enrichr_enrich_with_background(
 def enrichr_kegg(
     genes: List[str],
     year: str = "2021",
-    organism: str = "human",
+    organism: Species | str | int = "human",
+    *,
+    species: Species | str | int | None = None,
 ) -> EnrichRFetchedData:
     """Perform KEGG pathway enrichment.
 
@@ -129,6 +141,7 @@ def enrichr_kegg(
         genes (List[str]): List of gene symbols.
         year (str): KEGG library year version.
         organism (str): Target organism.
+        species: Another name for ``organism``; wins if both are given.
 
     Returns:
         EnrichRFetchedData with KEGG pathway enrichment results.
@@ -138,13 +151,15 @@ def enrichr_kegg(
         >>> result = enrichr_kegg(genes)
         >>> print(result.significant_terms().get_term_names()[:5])
     """
-    return _get_fetcher(organism).enrich_kegg(genes, year)
+    return _get_fetcher(species or organism).enrich_kegg(genes, year)
 
 
 def enrichr_go_bp(
     genes: List[str],
     year: str = "2023",
-    organism: str = "human",
+    organism: Species | str | int = "human",
+    *,
+    species: Species | str | int | None = None,
 ) -> EnrichRFetchedData:
     """Perform GO Biological Process enrichment.
 
@@ -152,6 +167,7 @@ def enrichr_go_bp(
         genes (List[str]): List of gene symbols.
         year (str): GO library year version.
         organism (str): Target organism.
+        species: Another name for ``organism``; wins if both are given.
 
     Returns:
         EnrichRFetchedData with GO Biological Process enrichment.
@@ -161,13 +177,15 @@ def enrichr_go_bp(
         >>> result = enrichr_go_bp(genes)
         >>> print(result.top_terms(5).get_term_names())
     """
-    return _get_fetcher(organism).enrich_go_bp(genes, year)
+    return _get_fetcher(species or organism).enrich_go_bp(genes, year)
 
 
 def enrichr_go_mf(
     genes: List[str],
     year: str = "2023",
-    organism: str = "human",
+    organism: Species | str | int = "human",
+    *,
+    species: Species | str | int | None = None,
 ) -> EnrichRFetchedData:
     """Perform GO Molecular Function enrichment.
 
@@ -175,6 +193,7 @@ def enrichr_go_mf(
         genes (List[str]): List of gene symbols.
         year (str): GO library year version.
         organism (str): Target organism.
+        species: Another name for ``organism``; wins if both are given.
 
     Returns:
         EnrichRFetchedData with GO Molecular Function enrichment.
@@ -184,13 +203,15 @@ def enrichr_go_mf(
         >>> result = enrichr_go_mf(genes)
         >>> print(result.top_terms(5).get_term_names())
     """
-    return _get_fetcher(organism).enrich_go_mf(genes, year)
+    return _get_fetcher(species or organism).enrich_go_mf(genes, year)
 
 
 def enrichr_go_cc(
     genes: List[str],
     year: str = "2023",
-    organism: str = "human",
+    organism: Species | str | int = "human",
+    *,
+    species: Species | str | int | None = None,
 ) -> EnrichRFetchedData:
     """Perform GO Cellular Component enrichment.
 
@@ -198,6 +219,7 @@ def enrichr_go_cc(
         genes (List[str]): List of gene symbols.
         year (str): GO library year version.
         organism (str): Target organism.
+        species: Another name for ``organism``; wins if both are given.
 
     Returns:
         EnrichRFetchedData with GO Cellular Component enrichment.
@@ -207,13 +229,15 @@ def enrichr_go_cc(
         >>> result = enrichr_go_cc(genes)
         >>> print(result.top_terms(5).get_term_names())
     """
-    return _get_fetcher(organism).enrich_go_cc(genes, year)
+    return _get_fetcher(species or organism).enrich_go_cc(genes, year)
 
 
 def enrichr_reactome(
     genes: List[str],
     year: str = "2022",
-    organism: str = "human",
+    organism: Species | str | int = "human",
+    *,
+    species: Species | str | int | None = None,
 ) -> EnrichRFetchedData:
     """Perform Reactome pathway enrichment.
 
@@ -221,6 +245,7 @@ def enrichr_reactome(
         genes (List[str]): List of gene symbols.
         year (str): Reactome library year version.
         organism (str): Target organism.
+        species: Another name for ``organism``; wins if both are given.
 
     Returns:
         EnrichRFetchedData with Reactome pathway enrichment.
@@ -230,13 +255,15 @@ def enrichr_reactome(
         >>> result = enrichr_reactome(genes)
         >>> print(result.top_terms(5).get_term_names())
     """
-    return _get_fetcher(organism).enrich_reactome(genes, year)
+    return _get_fetcher(species or organism).enrich_reactome(genes, year)
 
 
 def enrichr_wikipathways(
     genes: List[str],
     year: str = "2023",
-    organism: str = "human",
+    organism: Species | str | int = "human",
+    *,
+    species: Species | str | int | None = None,
 ) -> EnrichRFetchedData:
     """Perform WikiPathways enrichment.
 
@@ -244,6 +271,7 @@ def enrichr_wikipathways(
         genes (List[str]): List of gene symbols.
         year (str): WikiPathways library year version.
         organism (str): Target organism.
+        species: Another name for ``organism``; wins if both are given.
 
     Returns:
         EnrichRFetchedData with WikiPathways enrichment.
@@ -253,4 +281,4 @@ def enrichr_wikipathways(
         >>> result = enrichr_wikipathways(genes)
         >>> print(result.top_terms(5).get_term_names())
     """
-    return _get_fetcher(organism).enrich_wikipathways(genes, year)
+    return _get_fetcher(species or organism).enrich_wikipathways(genes, year)

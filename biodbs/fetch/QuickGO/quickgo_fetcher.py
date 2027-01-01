@@ -103,7 +103,8 @@ class QuickGO_Fetcher(BaseDataFetcher):
         ```
     """
 
-    DEFAULT_LIMIT = 200
+    DEFAULT_LIMIT = 100
+    ANNOTATION_LIMIT = 200
 
     def __init__(self, **data_manager_kws: Any):
         """Initialize QuickGO fetcher.
@@ -198,7 +199,7 @@ class QuickGO_Fetcher(BaseDataFetcher):
         category: str,
         endpoint: str,
         method: Literal["concat", "stream_to_storage"] = "concat",
-        limit_per_page: int = DEFAULT_LIMIT,
+        limit_per_page: Optional[int] = None,
         max_records: Optional[int] = None,
         rate_limit_per_second: int = 5,
         max_concurrency: int = 10,
@@ -213,7 +214,9 @@ class QuickGO_Fetcher(BaseDataFetcher):
             method: ``"concat"`` returns a single QuickGOFetchedData.
                 ``"stream_to_storage"`` streams each batch to storage and
                 returns the output file Path.
-            limit_per_page: Records per request (default 200; annotation search max 200).
+            limit_per_page: Records per request. Defaults to 200 for annotations and
+                100 otherwise; the service rejects more than 200 annotations or 100
+                gene products per page.
             max_records: Total records to fetch. None means fetch all.
             rate_limit_per_second: Maximum request starts per second.
             max_concurrency: Maximum requests in flight (default 10).
@@ -237,6 +240,9 @@ class QuickGO_Fetcher(BaseDataFetcher):
             raise ValueError(
                 "stream_to_storage requires storage_path in QuickGO_Fetcher constructor"
             )
+
+        if limit_per_page is None:
+            limit_per_page = self.ANNOTATION_LIMIT if category == "annotation" else self.DEFAULT_LIMIT
 
         # Validate and build URL
         kwargs["limit"] = limit_per_page
@@ -337,32 +343,3 @@ class QuickGO_Fetcher(BaseDataFetcher):
 
         self._data_manager.flush_metadata()
         return self._data_manager.storage_path / f"{filename}.jsonl"
-
-
-if __name__ == "__main__":
-    fetcher = QuickGO_Fetcher()
-
-    # Test ontology search
-    print("=== Ontology Search ===")
-    data = fetcher.get(category="ontology", endpoint="search", query="apoptosis", limit=5)
-    print(f"Found {len(data.results)} results")
-    print(data.show_columns())
-
-    # Test get GO term by ID
-    print("\n=== Get GO Term ===")
-    data = fetcher.get(category="ontology", endpoint="terms/{ids}", ids=["GO:0008150"])
-    print(f"Found {len(data.results)} results")
-    if data.results:
-        print(f"Term: {data.results[0].get('name', 'N/A')}")
-
-    # Test annotation search
-    print("\n=== Annotation Search ===")
-    data = fetcher.get(
-        category="annotation",
-        endpoint="search",
-        goId="GO:0006915",
-        taxonId=9606,
-        limit=10
-    )
-    print(f"Found {len(data.results)} results (total: {data.get_total_hits()})")
-    print(data.show_columns())

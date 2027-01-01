@@ -12,6 +12,7 @@ def translate_taxon_names(
     *,
     mapper: TaxonomyMapper | None = None,
     source: str = "name",
+    within: str | int | None = None,
 ) -> pd.DataFrame:
     """Resolve taxonomic names to NCBI taxids and canonical-name metadata.
 
@@ -24,6 +25,9 @@ def translate_taxon_names(
             A taxdump is never downloaded automatically.
         source: Source label passed to ``TaxonomyMapper.map_names``. Use
             ``"gtdb"`` to consult the mapper's GTDB species-name crosswalk.
+        within: Parent taxon, as a name or NCBI taxid, that every match must fall
+            under. *Bacillus* is a bacterium and an insect, so it stays unresolved
+            unless you pass e.g. ``within="Bacteria"``.
 
     Returns:
         The mapper's standard mapping DataFrame, including ``query``,
@@ -33,6 +37,7 @@ def translate_taxon_names(
 
     Raises:
         TypeError: If names is a single string or bytes object.
+        ValueError: If NCBI does not know the ``within`` taxon.
 
     Note:
         Fetcher errors propagate unchanged. For database lineage strings,
@@ -44,4 +49,4 @@ def translate_taxon_names(
         from biodbs.fetch.NCBI import NCBI_Fetcher
 
         mapper = TaxonomyMapper(ncbi_fetcher=NCBI_Fetcher(), use_gbif=False)
-    return mapper.map_names(names, source=source)
+    return mapper.map_names(names, source=source, within=within)

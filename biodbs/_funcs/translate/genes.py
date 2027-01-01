@@ -3,15 +3,16 @@
 from typing import List, Dict, Union, Literal, TYPE_CHECKING
 import logging
 import re
+import warnings
 import pandas as pd
 from requests.exceptions import RequestException
 
 from biodbs.fetch.biomart.funcs import biomart_convert_ids
 from biodbs.fetch.KEGG.funcs import kegg_conv
 from biodbs._funcs.translate._id_types import GeneIDType, TranslationDatabase, resolve_id_type
-from biodbs._funcs._species import Species, resolve_species
+from biodbs._species import Species, resolve_species
 from biodbs.exceptions import APIError
-from biodbs._funcs.translate.mappers import GeneMapper
+from biodbs._funcs.translate.mappers import GeneMapper, finish, id_list
 from biodbs._funcs.translate._kegg import convert_kegg
 
 logger = logging.getLogger(__name__)
@@ -41,7 +42,7 @@ def translate_gene_ids(
     """Translate gene IDs between different identifier types.
 
     Args:
-        ids: List of gene IDs to translate.
+        ids: List of gene IDs to translate. A warning names any that have no result.
         from_type: Source ID type.
         to_type: Target ID type(s). Can be a single string or a list of strings.
             When a list is provided, multiple target IDs are returned.
@@ -267,15 +268,15 @@ def _translate_multiple_targets(
 
     for target_type in to_types:
         try:
-            result = translate_gene_ids(
+            result = _translate_gene_ids(
                 list(all_results), from_type, target_type, species, database, return_dict=True
             )
             for from_id, to_id in result.items():
                 if from_id in all_results:
                     all_results[from_id][target_type] = to_id
         except _EXPECTED_TRANSLATION_ERRORS as exc:
-            logger.debug("Failed to translate target type %s", target_type, exc_info=exc)
             # If a target type fails, set None for all IDs
+            warnings.warn(f"Translation to {target_type} failed, so it is empty for every ID: {exc}", stacklevel=5)
             for from_id in ids:
                 if from_id in all_results:
                     all_results[from_id][target_type] = None
@@ -487,9 +488,11 @@ def _translate_via_ensembl(
     else:
         # ── External → Ensembl stable ID ────────────────────────────────────
         # Resolve the symbol to a gene, then reuse the stable-ID translation path.
+        # A bare number also matches other databases, so say when it is an Entrez ID.
+        external_db = "EntrezGene" if from_type == "EntrezGene" else None
         for id_val in dict.fromkeys(ids):
             try:
-                data = ensembl_get_xrefs_symbol(ensembl_species, id_val)
+                data = ensembl_get_xrefs_symbol(ensembl_species, id_val, external_db=external_db)
                 ensembl_id = next((xref.get("id") for xref in data.results
                                    if xref.get("type", "gene") == "gene" and xref.get("id")), None)
                 to_val = ensembl_id
@@ -561,7 +564,8 @@ def translate_gene_ids_kegg(
         ```
     """
 
-    return convert_kegg(ids, from_db, to_db, kegg_conv, bulk=True)
+    ids = id_list(ids)
+    return finish(ids, convert_kegg(ids, from_db, to_db, kegg_conv, bulk=True), stacklevel=3)
 
 
 def _translate_via_ncbi(
@@ -574,23 +578,11 @@ def _translate_via_ncbi(
     """Translate gene IDs using NCBI Datasets API."""
     from biodbs.fetch.NCBI.funcs import ncbi_translate_gene_ids
 
-    # Map common species names to NCBI taxon identifiers
-    species_map = {
-        "human": "human",
-        "mouse": "mouse",
-        "rat": "rat",
-        "zebrafish": "zebrafish",
-        "fly": "fruit fly",
-        "worm": "nematode",
-        "yeast": "baker's yeast",
-    }
-    taxon = species_map.get(species.lower(), species)
-
     return ncbi_translate_gene_ids(
         ids,
         from_type=from_type,
         to_type=to_type,
-        taxon=taxon,
+        taxon=species,
         return_dict=return_dict,
     )
 
@@ -603,7 +595,7 @@ def _translate_via_uniprot(
     return_dict: bool,
 ) -> Union[Dict[str, str], "pd.DataFrame"]:
     """Translate gene/protein IDs using UniProt ID mapping API."""
-    from biodbs._funcs.translate.proteins import translate_protein_ids
+    from biodbs._funcs.translate.proteins import _translate_protein_ids
 
     # Map common species names to NCBI taxonomy IDs
     species_taxids = {
@@ -617,7 +609,7 @@ def _translate_via_uniprot(
     }
     organism = species_taxids.get(species.lower(), 9606)
 
-    return translate_protein_ids(
+    return _translate_protein_ids(
         ids,
         from_type=from_type,
         to_type=to_type,
@@ -662,7 +654,6 @@ def _translate_via_hgnc(
         symbol, hgnc_id, entrez_id, ensembl_gene_id,
         uniprot_ids, refseq_accession, omim_id, location, name
     """
-    import warnings
     from biodbs.fetch.HGNC.hgnc_fetcher import HGNC_Fetcher
 
     if species.lower() not in ("human", "homo sapiens", "homo_sapiens"):

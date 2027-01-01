@@ -59,7 +59,7 @@ class PR2_Fetcher:
         if not releases:
             raise ValueError("No PR2 releases found.")
         if tag is None:
-            return releases[0]  # ponytail: GitHub returns releases newest-first
+            return releases[0]  # GitHub lists the newest first
         for release in releases:
             if release.tag == tag:
                 return release

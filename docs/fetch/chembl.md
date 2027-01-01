@@ -48,7 +48,7 @@ results = chembl_search_molecules("aspirin")
 ```python
 from biodbs.fetch import chembl_get_approved_drugs
 
-drugs = chembl_get_approved_drugs(max_phase=4)
+drugs = chembl_get_approved_drugs(limit=100)
 ```
 
 ## Targets

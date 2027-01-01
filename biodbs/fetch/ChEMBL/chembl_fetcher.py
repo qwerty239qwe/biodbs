@@ -408,33 +408,3 @@ class ChEMBL_Fetcher(BaseDataFetcher):
             filters={"molecule_chembl_id": molecule_chembl_id},
             limit=limit,
         )
-
-
-if __name__ == "__main__":
-    fetcher = ChEMBL_Fetcher()
-
-    # Test get molecule
-    print("=== Get Aspirin (CHEMBL25) ===")
-    aspirin = fetcher.get_molecule("CHEMBL25")
-    print(f"Found: {aspirin.results[0].get('pref_name', 'N/A')}")
-    print(f"Max phase: {aspirin.results[0].get('max_phase', 'N/A')}")
-
-    # Test search
-    print("\n=== Search for 'ibuprofen' ===")
-    results = fetcher.search_molecules("ibuprofen", limit=5)
-    print(f"Found {len(results)} molecules")
-    for r in results.results[:3]:
-        print(f"  - {r.get('molecule_chembl_id')}: {r.get('pref_name', 'N/A')}")
-
-    # Test activities
-    print("\n=== Activities for CHEMBL25 ===")
-    activities = fetcher.get_activities_for_molecule("CHEMBL25", limit=5)
-    print(f"Found {len(activities)} activities")
-    print(f"Columns: {activities.show_columns()[:10]}...")
-
-    # Test approved drugs
-    print("\n=== Approved Drugs ===")
-    drugs = fetcher.get_approved_drugs(limit=5)
-    print(f"Found {len(drugs)} drugs")
-    for d in drugs.results:
-        print(f"  - {d.get('molecule_chembl_id')}: {d.get('pref_name', 'N/A')}")

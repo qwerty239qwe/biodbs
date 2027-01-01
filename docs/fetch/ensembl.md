@@ -80,8 +80,7 @@ from biodbs.fetch import ensembl_get_sequence_region
 
 seq = ensembl_get_sequence_region(
     "human",
-    region="17:7661779-7687550",
-    strand=1
+    region="17:7661779-7687550:1"  # chromosome:start-end:strand
 )
 ```
 
@@ -177,6 +176,20 @@ term = ensembl_get_ontology_term("GO:0006915")
 ancestors = ensembl_get_ontology_ancestors("GO:0006915")
 descendants = ensembl_get_ontology_descendants("GO:0006915")
 ```
+
+## All Taxa
+
+```python
+from biodbs.fetch import ensembl_get_taxa
+
+taxa = ensembl_get_taxa()
+taxa.as_dataframe()  # columns: id, name, taxid
+taxa["homo_sapiens"]["taxid"]  # 9606
+```
+
+This covers all six Ensembl divisions. A species can have several genomes, and many taxids
+are strains. To combine it with other databases, see
+[One table for all databases](../taxonomy/mapping.md#one-table-for-all-databases).
 
 ## Using the Fetcher Class
 

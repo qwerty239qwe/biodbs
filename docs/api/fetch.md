@@ -62,6 +62,7 @@ Complete reference for `biodbs.fetch` module.
 | [`silva_get_version`](#silva_get_version) | Fetch current SILVA version text |
 | [`silva_list_current_files`](#silva_list_current_files) | List current release files |
 | [`silva_list_archive_releases`](#silva_list_archive_releases) | List archive releases |
+| [`silva_get_taxa`](#silva_get_taxa) | Get every SSU taxon by ID and name |
 | [`silva_download_file`](#silva_download_file) | Download a release file |
 
 ### HOMD Functions
@@ -71,6 +72,7 @@ Complete reference for `biodbs.fetch` module.
 | [`homd_list_ftp`](#homd_list_ftp) | List HOMD FTP files |
 | [`homd_list_downloads`](#homd_list_downloads) | List HOMD batch downloads |
 | [`homd_get_taxon_table`](#homd_get_taxon_table) | Fetch HOMD taxon table |
+| [`homd_get_taxa`](#homd_get_taxa) | Get every oral taxon with its NCBI taxid |
 | [`homd_download_file`](#homd_download_file) | Download a HOMD file |
 
 ### GTDB Functions
@@ -80,6 +82,7 @@ Complete reference for `biodbs.fetch` module.
 | [`gtdb_list_releases`](#gtdb_list_releases) | List GTDB releases |
 | [`gtdb_list_release_files`](#gtdb_list_release_files) | List files in a release |
 | [`gtdb_get_taxonomy`](#gtdb_get_taxonomy) | Fetch GTDB taxonomy table |
+| [`gtdb_get_taxa`](#gtdb_get_taxa) | Get every species with its NCBI taxid |
 | [`gtdb_download_taxonomy`](#gtdb_download_taxonomy) | Download GTDB taxonomy |
 
 ### Ensembl Functions
@@ -90,6 +93,7 @@ Complete reference for `biodbs.fetch` module.
 | [`ensembl_lookup_symbol`](#ensembl_lookup_symbol) | Lookup by gene symbol |
 | [`ensembl_get_sequence`](#ensembl_get_sequence) | Get nucleotide/protein sequence |
 | [`ensembl_get_xrefs`](#ensembl_get_xrefs) | Get cross-references |
+| [`ensembl_get_taxa`](#ensembl_get_taxa) | Get every genome with its NCBI taxid |
 
 ### BioMart Functions
 
@@ -106,6 +110,7 @@ Complete reference for `biodbs.fetch` module.
 | [`kegg_list`](#kegg_list) | List entries in a KEGG database |
 | [`kegg_get`](#kegg_get) | Get KEGG entry by ID |
 | [`kegg_link`](#kegg_link) | Get cross-references between databases |
+| [`kegg_get_taxa`](#kegg_get_taxa) | Get every organism with its NCBI taxid |
 | [`kegg_conv`](#kegg_conv) | Convert between KEGG and external IDs |
 
 ### ChEMBL Functions
@@ -427,6 +432,13 @@ Complete reference for `biodbs.fetch` module.
       show_root_heading: true
       show_source: false
 
+### ensembl_get_taxa
+
+::: biodbs.fetch.ensembl.funcs.ensembl_get_taxa
+    options:
+      show_root_heading: true
+      show_source: false
+
 ---
 
 ## BioMart
@@ -473,6 +485,13 @@ Complete reference for `biodbs.fetch` module.
 ### kegg_link
 
 ::: biodbs.fetch.KEGG.funcs.kegg_link
+    options:
+      show_root_heading: true
+      show_source: false
+
+### kegg_get_taxa
+
+::: biodbs.fetch.KEGG.funcs.kegg_get_taxa
     options:
       show_root_heading: true
       show_source: false
@@ -833,6 +852,13 @@ Complete reference for `biodbs.fetch` module.
       show_root_heading: true
       show_source: false
 
+### silva_get_taxa
+
+::: biodbs.fetch.SILVA.funcs.silva_get_taxa
+    options:
+      show_root_heading: true
+      show_source: false
+
 ### silva_get_readme
 
 ::: biodbs.fetch.SILVA.funcs.silva_get_readme
@@ -893,6 +919,13 @@ Complete reference for `biodbs.fetch` module.
       show_root_heading: true
       show_source: false
 
+### homd_get_taxa
+
+::: biodbs.fetch.HOMD.funcs.homd_get_taxa
+    options:
+      show_root_heading: true
+      show_source: false
+
 ### homd_download_file
 
 ::: biodbs.fetch.HOMD.funcs.homd_download_file
@@ -928,6 +961,13 @@ Complete reference for `biodbs.fetch` module.
 ### gtdb_get_taxonomy
 
 ::: biodbs.fetch.GTDB.funcs.gtdb_get_taxonomy
+    options:
+      show_root_heading: true
+      show_source: false
+
+### gtdb_get_taxa
+
+::: biodbs.fetch.GTDB.funcs.gtdb_get_taxa
     options:
       show_root_heading: true
       show_source: false

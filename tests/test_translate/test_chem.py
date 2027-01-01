@@ -42,7 +42,7 @@ class TestTranslateChemicalIdsUnit:
 
     def test_cid_to_smiles(self):
         with patch("biodbs._funcs.translate.chem.pubchem_get_properties") as mock_props:
-            mock_props.return_value = _mock_pubchem_props({"CanonicalSMILES": "CC(=O)Oc1ccccc1C(=O)O"})
+            mock_props.return_value = _mock_pubchem_props({"SMILES": "CC(=O)Oc1ccccc1C(=O)O"})
             result = translate_chemical_ids(["2244"], from_type="cid", to_type="smiles")
         assert isinstance(result, pd.DataFrame)
         assert result["smiles"].iloc[0] == "CC(=O)Oc1ccccc1C(=O)O"
@@ -132,7 +132,7 @@ class TestTranslateChemicalIdsMultipleTargetsUnit:
              patch("biodbs._funcs.translate.chem.pubchem_get_properties") as mock_props:
             mock_search.return_value = _mock_pubchem_search([2244])
             mock_props.return_value = _mock_pubchem_props({
-                "CanonicalSMILES": "CC(=O)Oc1ccccc1C(=O)O",
+                "SMILES": "CC(=O)Oc1ccccc1C(=O)O",
                 "InChIKey": "BSYNRYMUTXBXSQ-UHFFFAOYSA-N",
             })
             result = translate_chemical_ids(
@@ -147,7 +147,7 @@ class TestTranslateChemicalIdsMultipleTargetsUnit:
         with patch("biodbs._funcs.translate.chem.pubchem_search_by_name") as mock_search, \
              patch("biodbs._funcs.translate.chem.pubchem_get_properties") as mock_props:
             mock_search.return_value = _mock_pubchem_search([2244])
-            mock_props.return_value = _mock_pubchem_props({"CanonicalSMILES": "CC(=O)Oc1ccccc1C(=O)O"})
+            mock_props.return_value = _mock_pubchem_props({"SMILES": "CC(=O)Oc1ccccc1C(=O)O"})
             result = translate_chemical_ids(
                 ["aspirin"], from_type="name", to_type=["cid", "smiles"], return_dict=True
             )
@@ -198,19 +198,20 @@ class TestTranslateChemblToPubchemUnit:
             "cross_references": [{"xref_src": "PubChem", "xref_id": "2244"}],
             "molecule_structures": None,
         }]
-        with patch("biodbs._funcs.translate.chem.chembl_get_molecule", return_value=mol_data):
+        with patch("biodbs._funcs.translate.chem.ChEMBL_Fetcher.get", return_value=mol_data):
             result = translate_chembl_to_pubchem(["CHEMBL25"])
         assert pd.isna(result["pubchem_cid"].iloc[0])
 
     def test_via_inchikey_fallback(self):
         mol_data = MagicMock()
         mol_data.results = [{
+            "molecule_chembl_id": "CHEMBL25",
             "cross_references": [],
             "molecule_structures": {"standard_inchi_key": "BSYNRYMUTXBXSQ-UHFFFAOYSA-N"},
         }]
         search_data = MagicMock()
         search_data.get_cids.return_value = [2244]
-        with patch("biodbs._funcs.translate.chem.chembl_get_molecule", return_value=mol_data), \
+        with patch("biodbs._funcs.translate.chem.ChEMBL_Fetcher.get", return_value=mol_data), \
              patch("biodbs._funcs.translate.chem.pubchem_search_by_inchikey", return_value=search_data):
             result = translate_chembl_to_pubchem(["CHEMBL25"])
         assert result["pubchem_cid"].iloc[0] == 2244
@@ -218,20 +219,21 @@ class TestTranslateChemblToPubchemUnit:
     def test_no_results_produces_none(self):
         mol_data = MagicMock()
         mol_data.results = []
-        with patch("biodbs._funcs.translate.chem.chembl_get_molecule", return_value=mol_data):
+        with patch("biodbs._funcs.translate.chem.ChEMBL_Fetcher.get", return_value=mol_data):
             result = translate_chembl_to_pubchem(["CHEMBL_INVALID"])
         assert pd.isna(result["pubchem_cid"].iloc[0])
 
     def test_exception_produces_none(self):
-        with patch("biodbs._funcs.translate.chem.chembl_get_molecule", side_effect=APIError("fail")):
-            result = translate_chembl_to_pubchem(["CHEMBL25"])
+        with patch("biodbs._funcs.translate.chem.ChEMBL_Fetcher.get", side_effect=APIError("fail")):
+            with pytest.warns(UserWarning, match="ChEMBL lookup failed for 1 compounds"):
+                result = translate_chembl_to_pubchem(["CHEMBL25"])
         assert pd.isna(result["pubchem_cid"].iloc[0])
 
     def test_return_dict(self):
         mol_data = MagicMock()
         mol_data.results = [{"cross_references": [{"xref_src": "PubChem", "xref_id": "2244"}],
                               "molecule_structures": None}]
-        with patch("biodbs._funcs.translate.chem.chembl_get_molecule", return_value=mol_data):
+        with patch("biodbs._funcs.translate.chem.ChEMBL_Fetcher.get", return_value=mol_data):
             result = translate_chembl_to_pubchem(["CHEMBL25"], return_dict=True)
         assert isinstance(result, dict)
         assert "CHEMBL25" in result
@@ -239,7 +241,7 @@ class TestTranslateChemblToPubchemUnit:
     def test_null_molecule_structures(self):
         mol_data = MagicMock()
         mol_data.results = [{"cross_references": [], "molecule_structures": None}]
-        with patch("biodbs._funcs.translate.chem.chembl_get_molecule", return_value=mol_data):
+        with patch("biodbs._funcs.translate.chem.ChEMBL_Fetcher.get", return_value=mol_data):
             result = translate_chembl_to_pubchem(["CHEMBL25"])
         assert pd.isna(result["pubchem_cid"].iloc[0])
 
@@ -257,7 +259,7 @@ class TestTranslatePubchemToChemblUnit:
             "standard_inchi_key": "BSYNRYMUTXBXSQ-UHFFFAOYSA-N"
         }}]
         with patch("biodbs._funcs.translate.chem.pubchem_get_properties", return_value=prop_data), \
-             patch("biodbs._funcs.translate.chem.chembl_search_molecules", return_value=search_data):
+             patch("biodbs._funcs.translate.chem.ChEMBL_Fetcher.get", return_value=search_data):
             result = translate_pubchem_to_chembl([2244])
         assert result["chembl_id"].iloc[0] == "CHEMBL25"
 
@@ -281,7 +283,7 @@ class TestTranslatePubchemToChemblUnit:
         search_data = MagicMock()
         search_data.results = []
         with patch("biodbs._funcs.translate.chem.pubchem_get_properties", return_value=prop_data), \
-             patch("biodbs._funcs.translate.chem.chembl_search_molecules", return_value=search_data):
+             patch("biodbs._funcs.translate.chem.ChEMBL_Fetcher.get", return_value=search_data):
             result = translate_pubchem_to_chembl([2244])
         assert pd.isna(result["chembl_id"].iloc[0])
 
@@ -303,7 +305,7 @@ class TestTranslatePubchemToChemblUnit:
             "standard_inchi_key": "BSYNRYMUTXBXSQ-UHFFFAOYSA-N"
         }}]
         with patch("biodbs._funcs.translate.chem.pubchem_get_properties", return_value=prop_data), \
-             patch("biodbs._funcs.translate.chem.chembl_search_molecules", return_value=search_data):
+             patch("biodbs._funcs.translate.chem.ChEMBL_Fetcher.get", return_value=search_data):
             result = translate_pubchem_to_chembl([2244], return_dict=True)
         assert isinstance(result, dict)
         assert result[2244] == "CHEMBL25"

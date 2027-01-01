@@ -1,8 +1,9 @@
 """Convenience functions for UniProt REST API."""
 
-from typing import List, Dict, Optional, Union
+from typing import List, Dict, Union
 import pandas as pd
 
+from biodbs._species import Species
 from biodbs.fetch.uniprot.uniprot_fetcher import UniProt_Fetcher
 from biodbs.data.uniprot.data import UniProtFetchedData, UniProtSearchResult
 
@@ -79,8 +80,10 @@ def uniprot_search(
 
 def uniprot_search_by_gene(
     gene_name: str,
-    organism: Optional[Union[int, str]] = 9606,
+    organism: Species | str | int | None = 9606,
     reviewed_only: bool = True,
+    *,
+    species: Species | str | int | None = None,
 ) -> UniProtSearchResult:
     """Search UniProt by gene name.
 
@@ -88,6 +91,7 @@ def uniprot_search_by_gene(
         gene_name: Gene name to search.
         organism: Organism tax ID or name (default: human).
         reviewed_only: Only return reviewed entries.
+        species: Another name for ``organism``; wins if both are given.
 
     Returns:
         UniProtSearchResult with matching entries.
@@ -100,22 +104,25 @@ def uniprot_search_by_gene(
         ```
     """
     fetcher = UniProt_Fetcher()
-    return fetcher.search_by_gene(gene_name, organism=organism, reviewed_only=reviewed_only)
+    return fetcher.search_by_gene(gene_name, organism=species or organism, reviewed_only=reviewed_only)
 
 
 def uniprot_search_by_keyword(
     keyword: str,
-    organism: Optional[Union[int, str]] = None,
+    organism: Species | str | int | None = None,
     reviewed_only: bool = False,
     size: int = 25,
+    *,
+    species: Species | str | int | None = None,
 ) -> UniProtSearchResult:
     """Search UniProt by keyword.
 
     Args:
         keyword: Keyword to search (e.g., "kinase", "receptor").
-        organism: Optional organism filter.
+        organism: Optional organism filter (tax ID or name).
         reviewed_only: Only return reviewed entries.
         size: Results per page.
+        species: Another name for ``organism``; wins if both are given.
 
     Returns:
         UniProtSearchResult with matching entries.
@@ -129,23 +136,26 @@ def uniprot_search_by_keyword(
     """
     fetcher = UniProt_Fetcher()
     return fetcher.search_by_keyword(
-        keyword, organism=organism, reviewed_only=reviewed_only, size=size
+        keyword, organism=species or organism, reviewed_only=reviewed_only, size=size
     )
 
 
 def gene_to_uniprot(
     gene_names: List[str],
-    organism: int = 9606,
+    organism: Species | str | int = 9606,
     reviewed_only: bool = True,
     return_dict: bool = True,
+    *,
+    species: Species | str | int | None = None,
 ) -> Union[Dict[str, str], "pd.DataFrame"]:
     """Map gene names to UniProt accessions.
 
     Args:
         gene_names: List of gene names.
-        organism: Organism tax ID (default: human).
+        organism: Organism tax ID or name (default: human).
         reviewed_only: Only return reviewed entries.
         return_dict: If True, return dict. If False, return DataFrame.
+        species: Another name for ``organism``; wins if both are given.
 
     Returns:
         Dictionary or DataFrame mapping gene names to accessions.
@@ -158,7 +168,7 @@ def gene_to_uniprot(
         ```
     """
     fetcher = UniProt_Fetcher()
-    mapping = fetcher.gene_to_uniprot(gene_names, organism=organism, reviewed_only=reviewed_only)
+    mapping = fetcher.gene_to_uniprot(gene_names, organism=species or organism, reviewed_only=reviewed_only)
 
     if return_dict:
         return mapping

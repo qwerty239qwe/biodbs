@@ -22,7 +22,7 @@ get_rate_limiter().set_rate(_HOST, 3)
 # 16S rRNA RefSeq releases are published per source on separate hosts.
 _REFSEQ_SOURCES = {
     "homd": ("HOMD", "https://www.homd.org/ftp/"),
-    "momd": ("MOMD", "https://www.momd.org/ftp/"),
+    "momd": ("MOMD", "https://momd.org/ftp/"),
 }
 
 
@@ -113,7 +113,14 @@ class HOMD_Fetcher:
         url = self._url(path_or_url)
         response = request_with_retry(url)
         raise_for_status(response, "HOMD", url=url)
-        return HOMDTableData(response.text, url=url, delimiter=delimiter)
+        text = response.text
+        if text.lstrip().startswith("<"):
+            raise APIValidationError("HOMD", detail=f"{url} is a web page, not a table.")
+        if text.startswith("HOMD.org "):  # title line above the header
+            text = text.partition("\n")[2]
+        if "\t" in text.partition("\n")[0]:  # some .csv files are tab-separated
+            delimiter = "\t"
+        return HOMDTableData(text, url=url, delimiter=delimiter)
 
     def get_text(self, path_or_url: str) -> HOMDTextData:
         """Fetch a small HOMD text/FASTA/Newick file."""
@@ -124,7 +131,7 @@ class HOMD_Fetcher:
 
     def get_taxon_table(self) -> HOMDTableData:
         """Fetch the HOMD taxon table from batch downloads."""
-        return self._get_table_by_keywords("taxon")
+        return self._get_table_by_keywords("taxtable", "taxon")
 
     def get_taxonomic_hierarchy(self) -> HOMDTableData:
         """Fetch the HOMD taxonomic hierarchy file."""
@@ -192,14 +199,16 @@ class HOMD_Fetcher:
         url = self._select_16s_file(version, source, ".qiime.taxonomy").url
         return self.download_file(url, dest, overwrite)
 
-    def _get_table_by_keywords(self, keyword: str) -> HOMDTableData:
-        lower_keyword = keyword.lower()
-        for item in self.list_downloads():
-            haystack = f"{item.name} {item.url}".lower()
-            if lower_keyword in haystack:
-                delimiter = "," if item.url.lower().endswith(".csv") else "\t"
-                return self.get_table(item.url, delimiter=delimiter)
-        raise APIValidationError("HOMD", detail=f"No download found for keyword: {keyword}")
+    def _get_table_by_keywords(self, *keywords: str) -> HOMDTableData:
+        # Most links are web pages about a table; only these serve its data.
+        files = [item for item in self.list_downloads()
+                 if "/text" in item.url or item.url.lower().endswith((".tsv", ".csv", ".txt"))]
+        for keyword in keywords:
+            for item in files:
+                if keyword in f"{item.name} {item.url}".lower():
+                    delimiter = "," if item.url.lower().endswith(".csv") else "\t"
+                    return self.get_table(item.url, delimiter=delimiter)
+        raise APIValidationError("HOMD", detail=f"No download found for keyword: {keywords[-1]}")
 
     @staticmethod
     def _refseq_dir_url(version: str, source: str) -> tuple[str, str]:

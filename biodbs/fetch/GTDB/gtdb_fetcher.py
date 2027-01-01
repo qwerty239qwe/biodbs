@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from collections import Counter, defaultdict
+import gzip
+import tempfile
+from collections import Counter
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urljoin
@@ -15,6 +17,7 @@ from biodbs.fetch._rate_limit import get_rate_limiter, request_with_retry
 _BASE_URL = "https://data.gtdb.ecogenomic.org/releases/"
 _HOST = "data.gtdb.ecogenomic.org"
 _DOMAINS = {"bac120", "ar53"}
+_METADATA_SUFFIXES = (".tsv", ".tsv.gz")  # releases have shipped either
 
 get_rate_limiter().set_rate(_HOST, 3)
 
@@ -78,26 +81,41 @@ class GTDB_Fetcher:
         )
 
     def get_metadata(self, domain: str = "bac120", release: str = "latest") -> GTDBTableData:
-        """Fetch GTDB metadata table for bac120 or ar53."""
-        return self.get_table(self._find_release_file(release, domain, "metadata", ".tsv"))
+        """Fetch GTDB metadata table for bac120 or ar53.
+
+        This loads every row and column. The bac120 table is about 290 MB compressed
+        and needs many GB of memory; use :meth:`download_metadata` to stream it instead.
+        """
+        return self.get_table(self._find_release_file(release, domain, "metadata", _METADATA_SUFFIXES))
 
     def ncbi_crosswalk(self, domain: str = "bac120", release: str = "latest") -> dict[str, int]:
-        """Map GTDB species names to their majority-vote NCBI taxid.
+        """Map GTDB species names to their majority-vote NCBI species taxid.
 
-        Derived from the GTDB metadata table (columns ``gtdb_taxonomy`` and
-        ``ncbi_taxid``). The metadata file is large; call this once and reuse the
-        returned mapping.
+        Derived from the GTDB metadata table (``gtdb_taxonomy`` and
+        ``ncbi_species_taxid``, or ``ncbi_taxid`` in releases without it). The
+        metadata is downloaded to a temporary file and streamed; bac120 is about
+        290 MB, so call this once and reuse the returned mapping.
         """
-        # ponytail: majority vote per species; good enough for a name->taxid hub join.
-        votes: dict[str, Counter] = defaultdict(Counter)
-        for row in self.get_metadata(domain, release):
-            lineage = str(row.get("gtdb_taxonomy", ""))
-            species = lineage.rsplit("s__", 1)[-1].strip() if "s__" in lineage else ""
-            taxid_raw = str(row.get("ncbi_taxid", "")).strip()
-            if not species or not taxid_raw.isdigit():
-                continue
-            votes[species][int(taxid_raw)] += 1
-        return {species: counter.most_common(1)[0][0] for species, counter in votes.items()}
+        votes: Counter[tuple[str, str]] = Counter()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self.download_metadata(domain, tmp, release)
+            opener = gzip.open if path.suffix == ".gz" else open
+            with opener(path, "rt", encoding="utf-8") as handle:
+                header = next(handle).rstrip("\n").split("\t")
+                lineage_col = header.index("gtdb_taxonomy")
+                taxid_col = header.index(
+                    "ncbi_species_taxid" if "ncbi_species_taxid" in header else "ncbi_taxid"
+                )
+                needed = max(lineage_col, taxid_col) + 1  # leave the remaining columns unsplit
+                for line in handle:
+                    row = line.split("\t", needed)
+                    votes[row[lineage_col], row[taxid_col].strip()] += 1
+        best: dict[str, tuple[int, int]] = {}
+        for (lineage, taxid), count in votes.items():
+            species = lineage.rpartition("s__")[2].strip()
+            if species and taxid.isdigit() and count > best.get(species, (0, 0))[0]:
+                best[species] = (count, int(taxid))
+        return {species: taxid for species, (_, taxid) in best.items()}
 
     def get_tree(self, domain: str = "bac120", release: str = "latest") -> GTDBTextData:
         """Fetch GTDB tree text for bac120 or ar53."""
@@ -130,7 +148,9 @@ class GTDB_Fetcher:
         overwrite: bool = False,
     ) -> Path:
         """Download GTDB metadata for bac120 or ar53."""
-        return self.download_file(self._find_release_file(release, domain, "metadata", ".tsv"), dest, overwrite)
+        return self.download_file(
+            self._find_release_file(release, domain, "metadata", _METADATA_SUFFIXES), dest, overwrite
+        )
 
     def download_tree(
         self,
@@ -150,11 +170,12 @@ class GTDB_Fetcher:
         delimiter: str = "\t",
         fieldnames: list[str] | None = None,
     ) -> GTDBTableData:
-        """Fetch a GTDB tabular text file."""
+        """Fetch a GTDB tabular text file, decompressing ``.gz`` files."""
         url = self._url(path_or_url)
         response = request_with_retry(url)
         raise_for_status(response, "GTDB", url=url)
-        return GTDBTableData(response.text, url=url, delimiter=delimiter, fieldnames=fieldnames)
+        text = gzip.decompress(response.content).decode("utf-8") if url.endswith(".gz") else response.text
+        return GTDBTableData(text, url=url, delimiter=delimiter, fieldnames=fieldnames)
 
     def get_text(self, path_or_url: str) -> GTDBTextData:
         """Fetch a small GTDB text file."""
@@ -168,10 +189,9 @@ class GTDB_Fetcher:
         release: str,
         domain: str,
         keyword: str,
-        suffix: str = "",
+        suffix: str | tuple[str, ...] = "",
     ) -> str:
         domain = self._validate_domain(domain)
-        # ponytail: GTDB currently has one file per (domain, keyword, suffix); rank matches if layout expands.
         for item in self.list_release_files(release):
             name = item.name.lower()
             if domain in name and keyword in name and (not suffix or name.endswith(suffix)):

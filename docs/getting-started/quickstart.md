@@ -206,9 +206,9 @@ from biodbs.analysis import ora_kegg, ora_go
 
 # KEGG pathway enrichment
 result = ora_kegg(
-    gene_list=["TP53", "BRCA1", "BRCA2", "ATM", "CHEK2"],
-    organism="hsa",
-    id_type="symbol"  # Auto-converts to Entrez IDs
+    genes=["TP53", "BRCA1", "BRCA2", "ATM", "CHEK2"],
+    species="human",
+    from_id_type="symbol"  # Auto-converts to Entrez IDs
 )
 
 # View results
@@ -217,7 +217,7 @@ df = result.as_dataframe()
 print(df[["term_id", "term_name", "p_value", "overlap_genes"]])
 
 # Get significant terms
-significant = result.significant_terms(alpha=0.05)
+significant = result.significant_terms(p_threshold=0.05)
 ```
 
 ## Output Formats

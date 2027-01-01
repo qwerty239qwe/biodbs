@@ -68,7 +68,7 @@ if TYPE_CHECKING:
 
 # Species is defined in a shared module so translate functions can import it
 # without creating a circular dependency.
-from biodbs._funcs._species import Species, resolve_species  # noqa: E402
+from biodbs._species import Species, resolve_species  # noqa: E402
 
 _EXPECTED_EXTERNAL_ERRORS = (
     APIError,
@@ -1179,19 +1179,23 @@ def ora_go(
 def ora_enrichr(
     genes: List[str],
     gene_set_library: str = "KEGG_2021_Human",
-    organism: str = "human",
+    organism: Union[Species, str, int] = "human",
     from_id_type: str = "symbol",
     translation_database: Union[str, TranslationDatabase] = TranslationDatabase.BIOMART,
+    *,
+    species: Union[Species, str, int, None] = None,
 ) -> ORAResult:
     """Perform over-representation analysis using EnrichR web service.
 
     Args:
         genes: List of gene identifiers.
         gene_set_library: EnrichR library to use.
-        organism: Organism ("human", "mouse", "fly", "yeast", "worm", "fish").
+        organism: Organism ("human", "mouse", "fly", "yeast", "worm", "zebrafish"), or
+            any other spelling that :class:`Species` knows.
         from_id_type: Input gene ID type. Automatically translates to gene symbols.
             Supported: "symbol", "ensembl", "entrez", "uniprot"
         translation_database: Database for ID translation.
+        species: Another name for ``organism``; wins if both are given.
 
     Returns:
         ORAResult with EnrichR enrichment results.
@@ -1206,8 +1210,8 @@ def ora_enrichr(
         # 1           Breast cancer_Homo sapiens         0.00045
         ```
     """
-    # Get species from organism name
-    species = Species.from_name(organism)
+    organism = species or organism
+    species = resolve_species(organism)
 
     # Normalize ID type
     from_type = _normalize_id_type(from_id_type)
@@ -1276,7 +1280,7 @@ def ora_enrichr(
 
 def ora_reactome(
     genes: List[str],
-    species: str = "Homo sapiens",
+    species: Union[Species, str, int] = "Homo sapiens",
     from_id_type: str = "symbol",
     interactors: bool = False,
     include_disease: bool = True,
@@ -1289,7 +1293,8 @@ def ora_reactome(
 
     Args:
         genes: List of gene identifiers.
-        species: Species name (e.g., "Homo sapiens", "Mus musculus").
+        species: Species name (e.g., "Homo sapiens", "Mus musculus"), or any other
+            spelling that :class:`Species` knows.
         from_id_type: Input gene ID type. Automatically translates to gene symbols.
             Supported: "symbol", "ensembl", "entrez", "uniprot"
         interactors: Include interactors in the analysis.
@@ -1314,8 +1319,7 @@ def ora_reactome(
         # Significant (adj.p <= 0.05): 15
         ```
     """
-    # Get species from name
-    species_enum = Species.from_name(species)
+    species_enum = resolve_species(species)
 
     # Normalize ID type
     from_type = _normalize_id_type(from_id_type)
@@ -1406,7 +1410,7 @@ def ora_reactome(
 
 def ora_reactome_local(
     genes: List[str],
-    species: str = "Homo sapiens",
+    species: Union[Species, str, int] = "Homo sapiens",
     from_id_type: str = "symbol",
     background: Optional[Set[str]] = None,
     min_overlap: int = 3,
@@ -1421,7 +1425,8 @@ def ora_reactome_local(
 
     Args:
         genes: List of gene identifiers.
-        species: Species name (e.g., "Homo sapiens", "Mus musculus").
+        species: Species name (e.g., "Homo sapiens", "Mus musculus"), or any other
+            spelling that :class:`Species` knows.
         from_id_type: Input gene ID type. Automatically translates to gene symbols.
             Supported: "symbol", "ensembl", "entrez", "uniprot"
         background: Background gene set. If None, uses all genes in pathways.
@@ -1452,8 +1457,7 @@ def ora_reactome_local(
         # ...
         ```
     """
-    # Get species from name
-    species_enum = Species.from_name(species)
+    species_enum = resolve_species(species)
 
     # Normalize ID type
     from_type = _normalize_id_type(from_id_type)

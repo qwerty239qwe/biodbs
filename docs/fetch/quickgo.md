@@ -90,7 +90,7 @@ all_annotations = quickgo_search_annotations_all(
 )
 ```
 
-Paginated fetching defaults to 200 records per page. Annotation search rejects
+Paginated annotation fetching defaults to 200 records per page (100 for other searches). Annotation search rejects
 larger pages locally, matching QuickGO's 200-record maximum. Request starts are
 paced independently of the number of requests in flight. `max_records` caps the
 returned rows, including when the first page alone fills the cap.

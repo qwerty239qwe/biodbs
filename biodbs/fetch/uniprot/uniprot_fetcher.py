@@ -7,11 +7,13 @@ import re
 
 from biodbs.fetch._base import BaseAPIConfig, NameSpace, BaseDataFetcher
 from biodbs.fetch._rate_limit import request_with_retry, get_rate_limiter
+from biodbs._species import species_as
 from biodbs.exceptions import raise_for_status
 from biodbs.data.uniprot._data_model import (
     UniProtBase,
     UniProtEndpoint,
     UniProtSearchRequest,
+    drop_ferret_ids,
 )
 from biodbs.data.uniprot.data import (
     UniProtFetchedData,
@@ -19,6 +21,25 @@ from biodbs.data.uniprot.data import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+_MAX_TERMS = 100  # UniProt rejects longer OR queries
+
+
+def _organism_filter(organism) -> str:
+    """Search by taxon ID when we can: ``organism_name:human`` also matches human viruses."""
+    organism = species_as(organism, "taxon_id")
+    return f"organism_id:{organism}" if isinstance(organism, int) else f"organism_name:{organism}"
+
+
+def _combine(results: List[UniProtSearchResult], query_ids: List[str]) -> UniProtFetchedData:
+    """Join search results, both the parsed entries and the raw ones that ``to_json`` saves."""
+    combined = UniProtFetchedData({"results": []}, query_ids=query_ids)
+    for result in results:
+        combined.entries += result.entries
+        combined._content["results"] += result._content["results"]
+    combined.total_count = len(combined.entries)
+    return combined
 
 
 class UniProt_APIConfig(BaseAPIConfig):
@@ -223,9 +244,13 @@ class UniProt_Fetcher(BaseDataFetcher):
         if not accessions:
             return UniProtFetchedData([], query_ids=[])
 
-        # Use search with accession query for batch retrieval
-        accession_query = " OR ".join(f"accession:{acc}" for acc in accessions)
-        return self.search(accession_query, fields=fields, size=len(accessions))
+        accessions = list(dict.fromkeys(accessions))
+        results = []
+        for start in range(0, len(accessions), _MAX_TERMS):
+            batch = accessions[start:start + _MAX_TERMS]
+            query = " OR ".join(f"accession:{accession}" for accession in batch)
+            results.append(self.search(query, fields=fields, size=len(batch)))
+        return _combine(results, accessions)
 
     # ----- Search Methods -----
 
@@ -309,7 +334,7 @@ class UniProt_Fetcher(BaseDataFetcher):
         Returns:
             UniProtFetchedData with all matching entries.
         """
-        all_entries = []
+        pages = []
         cursor = None
         retrieved = 0
 
@@ -324,7 +349,7 @@ class UniProt_Fetcher(BaseDataFetcher):
                 cursor=cursor,
             )
 
-            all_entries.extend(result.entries)
+            pages.append(result)
             retrieved += len(result.entries)
 
             if not result.has_next or len(result.entries) == 0:
@@ -332,11 +357,7 @@ class UniProt_Fetcher(BaseDataFetcher):
 
             cursor = result.next_cursor
 
-        # Create combined result
-        combined = UniProtFetchedData([], query_ids=[query])
-        combined.entries = all_entries
-        combined.total_count = len(all_entries)
-        return combined
+        return _combine(pages, [query])
 
     # ----- Convenience Search Methods -----
 
@@ -366,10 +387,7 @@ class UniProt_Fetcher(BaseDataFetcher):
         """
         query_parts = [f"gene:{gene_name}"]
         if organism:
-            if isinstance(organism, int):
-                query_parts.append(f"organism_id:{organism}")
-            else:
-                query_parts.append(f"organism_name:{organism}")
+            query_parts.append(_organism_filter(organism))
         if reviewed_only:
             query_parts.append("reviewed:true")
 
@@ -392,10 +410,7 @@ class UniProt_Fetcher(BaseDataFetcher):
         Returns:
             UniProtSearchResult with matching entries.
         """
-        if isinstance(organism, int):
-            query = f"organism_id:{organism}"
-        else:
-            query = f"organism_name:{organism}"
+        query = _organism_filter(organism)
 
         if reviewed_only:
             query += " AND reviewed:true"
@@ -422,10 +437,7 @@ class UniProt_Fetcher(BaseDataFetcher):
         """
         query_parts = [f"keyword:{keyword}"]
         if organism:
-            if isinstance(organism, int):
-                query_parts.append(f"organism_id:{organism}")
-            else:
-                query_parts.append(f"organism_name:{organism}")
+            query_parts.append(_organism_filter(organism))
         if reviewed_only:
             query_parts.append("reviewed:true")
 
@@ -549,7 +561,7 @@ class UniProt_Fetcher(BaseDataFetcher):
                         mapping[from_id].append(to_id)
             results_url = results_response.links.get("next", {}).get("url")
 
-        return {id_: list(dict.fromkeys(values)) for id_, values in mapping.items()}
+        return {id_: drop_ferret_ids(list(dict.fromkeys(values))) for id_, values in mapping.items()}
 
     # ----- Convenience Methods -----
 
@@ -561,12 +573,14 @@ class UniProt_Fetcher(BaseDataFetcher):
     ) -> Dict[str, str]:
         """Map gene names to UniProt accessions.
 
-        Uses concurrent requests for efficient batch processing.
+        A protein whose main gene name matches wins over one that only lists the
+        name as a synonym, locus or ORF name. Case is ignored.
 
         Args:
             gene_names: List of gene names.
             organism: Organism tax ID (default human).
-            reviewed_only: Only return reviewed entries.
+            reviewed_only: Only return reviewed entries. Otherwise unreviewed ones
+                are used for genes without a reviewed entry.
 
         Returns:
             Dictionary mapping gene names to accessions.
@@ -577,36 +591,26 @@ class UniProt_Fetcher(BaseDataFetcher):
             mapping = fetcher.gene_to_uniprot(["TP53", "BRCA1", "EGFR"])
             ```
         """
-        if not gene_names:
-            return {}
-
-        def _search_gene(gene: str) -> tuple:
-            """Search for a single gene and return (gene, accession) tuple."""
-            results = self.search_by_gene(
-                gene, organism=organism, reviewed_only=reviewed_only, size=1
-            )
-            if results.entries:
-                return (gene, results.entries[0].primaryAccession)
-            return (gene, None)
-
-        # Use schedule_process for concurrent requests
-        results = self.schedule_process(
-            get_func=_search_gene,
-            args_list=[(gene,) for gene in gene_names],
-            rate_limit_per_second=self._api_config.RATE_LIMIT,
-            return_exceptions=True,
-        )
-
-        # Build mapping from results, skipping failures
         mapping = {}
-        for result in results:
-            if isinstance(result, Exception):
-                continue
-            gene, accession = result
-            if accession:
-                mapping[gene] = accession
-
-        return mapping
+        # Unreviewed entries only fill the gaps: a gene can have dozens of them.
+        for reviewed in ("true",) if reviewed_only else ("true", "false"):
+            missing = [gene for gene in dict.fromkeys(gene_names) if gene not in mapping]
+            for start in range(0, len(missing), _MAX_TERMS):
+                batch = missing[start:start + _MAX_TERMS]
+                names = " OR ".join('gene_exact:"%s"' % re.sub(r'["\\]', "", str(gene).strip()) for gene in batch)
+                query = " AND ".join([f"({names})", *([_organism_filter(organism)] if organism else []), f"reviewed:{reviewed}"])
+                primary, other = {}, {}
+                for entry in self.search_all(query, fields="accession,gene_names", max_results=100_000).entries:
+                    for listed in entry.genes or []:
+                        if listed.geneName:
+                            primary.setdefault(listed.geneName.value.casefold(), entry.primaryAccession)
+                        for name in [*(listed.synonyms or []), *(listed.orderedLocusNames or []), *(listed.orfNames or [])]:
+                            other.setdefault(name.value.casefold(), entry.primaryAccession)
+                for gene in batch:
+                    name = str(gene).strip().casefold()
+                    if accession := primary.get(name) or other.get(name):
+                        mapping[gene] = accession
+        return {gene: mapping[gene] for gene in gene_names if gene in mapping}
 
     def uniprot_to_gene(
         self,
@@ -637,30 +641,3 @@ class UniProt_Fetcher(BaseDataFetcher):
         """
         entries = self.get_entries(accessions, fields="accession,sequence")
         return entries.get_sequences()
-
-
-if __name__ == "__main__":
-    fetcher = UniProt_Fetcher()
-
-    # Test get entry
-    print("=== Get Entry ===")
-    entry = fetcher.get_entry("P05067")
-    print(entry.summary())
-
-    # Test search
-    print("\n=== Search ===")
-    results = fetcher.search("gene:TP53 AND organism_id:9606 AND reviewed:true", size=5)
-    print(f"Found {len(results)} results")
-    for e in results.entries[:3]:
-        print(f"  {e.primaryAccession}: {e.gene_name} - {e.protein_name}")
-
-    # Test search by gene
-    print("\n=== Search by Gene ===")
-    results = fetcher.search_by_gene("BRCA1", organism=9606, reviewed_only=True)
-    print(f"BRCA1 results: {len(results)} entries")
-
-    # Test gene to uniprot mapping
-    print("\n=== Gene to UniProt ===")
-    mapping = fetcher.gene_to_uniprot(["TP53", "BRCA1", "EGFR"])
-    for gene, acc in mapping.items():
-        print(f"  {gene} -> {acc}")

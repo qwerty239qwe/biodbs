@@ -15,7 +15,7 @@ def properties(cids, properties):
     cids = cids if isinstance(cids, list) else [cids]
     # Intentionally reverse the server's ordering: association must be by CID.
     return SimpleNamespace(results=[{
-        "CID": cid, "MolecularFormula": f"formula-{cid}", "ConnectivitySMILES": f"smiles-{cid}",
+        "CID": cid, "MolecularFormula": f"formula-{cid}", "SMILES": f"smiles-{cid}",
     } for cid in reversed(cids)])
 
 
@@ -112,3 +112,39 @@ def test_wrapped_network_error_does_not_fan_out(monkeypatch):
     monkeypatch.setattr(chem, "pubchem_get_properties", fetch)
     assert chem.translate_chemical_ids(["1", "2"], "cid", "formula", return_dict=True) == {"1": None, "2": None}
     assert fetch.call_count == 1
+
+
+def test_smiles_keep_the_stereochemistry(monkeypatch):
+    fetch = Mock(return_value=SimpleNamespace(results=[{"CID": 5950, "SMILES": "C[C@@H](C(=O)O)N"}]))
+    monkeypatch.setattr(chem, "pubchem_get_properties", fetch)
+
+    assert chem.translate_chemical_ids([5950], "cid", "smiles", return_dict=True) == {5950: "C[C@@H](C(=O)O)N"}
+    fetch.assert_called_once_with(5950, properties=["IsomericSMILES"])
+
+
+def test_many_chembl_ids_need_few_requests_and_any_case_works(monkeypatch):
+    def chembl(resource, filters, limit):
+        ids = filters["molecule_chembl_id__in"].split(",")
+        assert len(ids) <= 100
+        return SimpleNamespace(results=[
+            {"molecule_chembl_id": i, "molecule_structures": {"standard_inchi_key": f"KEY-{i}"}} for i in reversed(ids)])
+
+    get = Mock(side_effect=chembl)
+    monkeypatch.setattr(chem.ChEMBL_Fetcher, "get", get)
+    monkeypatch.setattr(chem, "pubchem_search_by_inchikey", lambda key: SimpleNamespace(get_cids=lambda: [int(key[10:])]))
+    ids = ["chembl1", *(f"CHEMBL{i}" for i in range(2, 251))]
+
+    result = chem.translate_chembl_to_pubchem(ids, return_dict=True)
+
+    assert result == {source: i for i, source in enumerate(ids, start=1)}
+    assert get.call_count == 3
+
+
+@pytest.mark.filterwarnings("error")
+def test_an_invalid_cid_stays_visible_and_leaves_the_others_alone(monkeypatch):
+    monkeypatch.setattr(chem, "pubchem_get_properties", Mock(side_effect=properties))
+
+    frame = chem.translate_chemical_ids(["1", "2", "x1"], "cid", "smiles")
+
+    assert frame["cid"].tolist() == [1, 2, "x1"]
+    assert frame["smiles"].tolist() == ["smiles-1", "smiles-2", None]

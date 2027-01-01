@@ -5,6 +5,7 @@ import logging
 import requests
 
 from biodbs.fetch._base import BaseAPIConfig, NameSpace, BaseDataFetcher
+from biodbs._species import species_as
 from biodbs.exceptions import raise_for_status
 from biodbs.data.Reactome._data_model import (
     ReactomeBase,
@@ -19,6 +20,11 @@ from biodbs.data.Reactome.data import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _species_name(species) -> str:
+    """Reactome ignores a species it cannot read, such as "fly", and answers for all of them."""
+    return str(species_as(species, "scientific_name"))
 
 
 class Reactome_APIConfig(BaseAPIConfig):
@@ -133,7 +139,7 @@ class Reactome_Fetcher(BaseDataFetcher):
             >>> result = fetcher.analyze(genes)
             >>> print(result.significant_pathways(fdr_threshold=0.01).as_dataframe())
         """
-        species = species or self._species
+        species = _species_name(species or self._species)
 
         # Build request
         model = AnalysisRequestModel(
@@ -208,7 +214,7 @@ class Reactome_Fetcher(BaseDataFetcher):
         Returns:
             ReactomeFetchedData with human-projected pathway results.
         """
-        species = species or self._species
+        species = _species_name(species or self._species)
 
         model = AnalysisRequestModel(
             identifiers=identifiers,
@@ -264,7 +270,7 @@ class Reactome_Fetcher(BaseDataFetcher):
         Returns:
             ReactomeFetchedData with pathways containing the identifier.
         """
-        species = species or self._species
+        species = _species_name(species or self._species)
 
         endpoint = ReactomeAnalysisEndpoint.IDENTIFIER.value.format(id=identifier)
         url = self._api_config.get_analysis_url(endpoint)
@@ -326,7 +332,7 @@ class Reactome_Fetcher(BaseDataFetcher):
             "pValue": p_value,
         }
         if species:
-            params["species"] = species
+            params["species"] = _species_name(species)
 
         response = requests.get(url, params=params)
 
@@ -455,7 +461,7 @@ class Reactome_Fetcher(BaseDataFetcher):
             >>> pathways = fetcher.get_pathways_top("Homo sapiens")
             >>> print(pathways.get_pathway_names())
         """
-        species = species or self._species
+        species = _species_name(species or self._species)
 
         endpoint = ReactomeContentEndpoint.PATHWAYS_TOP.value.format(species=species)
         url = self._api_config.get_content_url(endpoint)
@@ -479,7 +485,7 @@ class Reactome_Fetcher(BaseDataFetcher):
         Returns:
             List of event hierarchy dictionaries.
         """
-        species = species or self._species
+        species = _species_name(species or self._species)
 
         endpoint = ReactomeContentEndpoint.EVENTS_HIERARCHY.value.format(species=species)
         url = self._api_config.get_content_url(endpoint)
@@ -756,7 +762,7 @@ class Reactome_Fetcher(BaseDataFetcher):
             This method makes many API calls and may take several minutes
             for species with many pathways. Results should be cached.
         """
-        species = species or self._species
+        species = _species_name(species or self._species)
 
         # Get all pathways
         if include_hierarchy:
@@ -957,29 +963,3 @@ class Reactome_Fetcher(BaseDataFetcher):
             raise_for_status(response, "Reactome", url=url)
 
         return response.json()
-
-
-if __name__ == "__main__":
-    fetcher = Reactome_Fetcher()
-
-    # Test database version
-    print("=== Database Version ===")
-    version = fetcher.get_database_version()
-    print(f"Version: {version}")
-
-    # Test species
-    print("\n=== Species ===")
-    species = fetcher.get_species_main()
-    print(f"Main species: {species.get_species_names()[:5]}")
-
-    # Test top pathways
-    print("\n=== Top Pathways ===")
-    pathways = fetcher.get_pathways_top("Homo sapiens")
-    print(f"Found {len(pathways)} top-level pathways")
-    print(f"Examples: {pathways.get_pathway_names()[:5]}")
-
-    # Test analysis
-    print("\n=== Pathway Analysis ===")
-    genes = ["TP53", "BRCA1", "EGFR", "MYC", "KRAS", "AKT1", "PIK3CA"]
-    result = fetcher.analyze(genes)
-    print(result.summary())

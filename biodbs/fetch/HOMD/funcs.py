@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from biodbs.data._taxa import TaxaFetchedData
 from biodbs.data.HOMD import HOMDFileListData, HOMDTableData, HOMDTextData
 from biodbs.fetch.HOMD.homd_fetcher import HOMD_Fetcher
 
@@ -43,6 +44,14 @@ def homd_get_text(path_or_url: str) -> HOMDTextData:
 def homd_get_taxon_table() -> HOMDTableData:
     """Fetch the HOMD taxon table."""
     return _get_fetcher().get_taxon_table()
+
+
+def homd_get_taxa() -> TaxaFetchedData:
+    """Get every HOMD taxon by its HMT ID, with its NCBI taxid where HOMD has one."""
+    return TaxaFetchedData(
+        (row["HMT-ID"], " ".join(filter(None, (row["Genus"], row["Species"], row["Subspecies"]))), row["NCBI Taxon ID"])
+        for row in homd_get_taxon_table()
+    )
 
 
 def homd_get_taxonomic_hierarchy() -> HOMDTableData:

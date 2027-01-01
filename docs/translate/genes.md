@@ -75,13 +75,13 @@ unchanged — so existing code keeps working.
 |-----------------|---------|------|---------|--------------|------|
 | `gene_symbol` | `external_gene_name` | `symbol` | `Gene_Name` | `HGNC` | `symbol` |
 | `ensembl_gene_id` | `ensembl_gene_id` | `ensembl_gene_id` | `Ensembl` | `ensembl_gene_id` | `ensembl_gene_id` |
-| `ensembl_transcript_id` | `ensembl_transcript_id` | — | — | `ensembl_transcript_id` | — |
-| `ensembl_protein_id` | `ensembl_peptide_id` | — | — | `ensembl_protein_id` | — |
+| `ensembl_transcript_id` | `ensembl_transcript_id` | — | `Ensembl_Transcript` | `ensembl_transcript_id` | — |
+| `ensembl_protein_id` | `ensembl_peptide_id` | — | `Ensembl_Protein` | `ensembl_protein_id` | — |
 | `entrez_id` | `entrezgene_id` | `gene_id` | `GeneID` | `EntrezGene` | `entrez_id` |
-| `hgnc_id` | `hgnc_id` | — | — | — | `hgnc_id` |
-| `hgnc_symbol` | `hgnc_symbol` | — | — | — | `symbol` |
+| `hgnc_id` | `hgnc_id` | — | `HGNC` | — | `hgnc_id` |
+| `hgnc_symbol` | `hgnc_symbol` | — | `Gene_Name` | — | `symbol` |
 | `uniprot_id` | `uniprot_gn_id` | `uniprot` | `UniProtKB_AC-ID` | `Uniprot_gn` | `uniprot_ids` |
-| `refseq_mrna` | `refseq_mrna` | `refseq_accession` | — | `RefSeq_mRNA` | `refseq_accession` |
+| `refseq_mrna` | `refseq_mrna` | `refseq_accession` | `RefSeq_Nucleotide` | `RefSeq_mRNA` | `refseq_accession` |
 | `refseq_protein` | `refseq_peptide` | `refseq_protein` | `RefSeq_Protein` | `RefSeq_peptide` | — |
 | `pdb_id` | — | — | `PDB` | — | — |
 
@@ -138,9 +138,8 @@ per unique accession because batched Datasets reports do not identify which
 accession matched each gene. This avoids guessing associations, but costs more
 requests than a symbol/Entrez batch.
 
-Current Datasets gene reports provide transcript/protein counts, not their
-accessions; RefSeq **output** mappings can therefore be missing. Use UniProt for
-RefSeq protein output, or BioMart/Ensembl for transcript output.
+RefSeq **output** uses NCBI's product reports. A gene maps to its MANE Select or RefSeq
+Select transcript or protein when there is one; a transcript maps to its own protein.
 
 ### Ensembl REST
 
@@ -194,6 +193,10 @@ Supported ID types (universal alias → native):
 | `ensembl_gene_id` | `Ensembl` |
 | `entrez_id` | `GeneID` |
 | `uniprot_id` | `UniProtKB_AC-ID` |
+| `ensembl_transcript_id` | `Ensembl_Transcript` |
+| `ensembl_protein_id` | `Ensembl_Protein` |
+| `hgnc_id` | `HGNC` |
+| `refseq_mrna` | `RefSeq_Nucleotide` |
 | `refseq_protein` | `RefSeq_Protein` |
 | `pdb_id` | `PDB` |
 
@@ -356,7 +359,7 @@ Use `species` to choose the organism for the `kegg_gene` namespace, or use nativ
 KEGG organism codes such as `hsa`/`mmu`. External types are `entrez_id`/
 `ncbi-geneid`, `ncbi-proteinid`, and `uniprot_id`/`uniprot`. Results retain KEGG's
 prefixes and `source_id`/`target_id` columns; scalar dictionaries select the first
-mapping. One target type is accepted. Empty inputs make no request unless
+mapping and are keyed by the IDs you passed. Input IDs may omit the KEGG prefix. One target type is accepted. Empty inputs make no request unless
 `bulk=True`; other gene backends reject bulk conversion. `GeneMapper` can store
 the backend/species configuration but is not required.
 

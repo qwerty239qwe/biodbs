@@ -2,6 +2,7 @@
 
 from typing import List, Dict, Union
 import logging
+import warnings
 import pandas as pd
 from requests.exceptions import RequestException
 
@@ -13,10 +14,11 @@ from biodbs.fetch.pubchem.funcs import (
     )
 
 from biodbs.fetch.KEGG.funcs import kegg_conv
-from biodbs.fetch.ChEMBL.funcs import chembl_get_molecule, chembl_search_molecules
+from biodbs.fetch.ChEMBL.chembl_fetcher import ChEMBL_Fetcher
 from biodbs.exceptions import APIError, APIRateLimitError, APIServerError, APITimeoutError
-from biodbs._funcs.translate.mappers import ChemicalMapper
+from biodbs._funcs.translate.mappers import ChemicalMapper, finish, id_list
 from biodbs._funcs.translate._kegg import convert_kegg
+from biodbs.data._base import plain_strings
 
 logger = logging.getLogger(__name__)
 _EXPECTED_TRANSLATION_ERRORS = (
@@ -48,11 +50,11 @@ def translate_chemical_ids(
 
     Supported ID types:
         - cid: PubChem Compound ID
-        - name: Compound name
-        - smiles: SMILES string (canonical)
+        - name: Compound name; as a target, the IUPAC name
+        - smiles: SMILES string, with stereochemistry
         - inchikey: InChIKey
-        - inchi: InChI string
-        - formula: Molecular formula
+        - inchi: InChI string (target only)
+        - formula: Molecular formula (target only)
         - chembl_id: ChEMBL molecule ID, matched through structure identifiers
         - kegg_compound / kegg_drug, pubchem_sid, chebi: KEGG conversion namespaces
 
@@ -175,14 +177,32 @@ def _translate_chemical_ids(ids, from_type, to_type, return_dict=False, *, datab
 
 
 _CHEMICAL_PROPERTIES = {
-    "cid": "CID", "smiles": "CanonicalSMILES", "inchikey": "InChIKey",
+    "cid": "CID", "smiles": "IsomericSMILES", "inchikey": "InChIKey",
     "inchi": "InChI", "formula": "MolecularFormula", "name": "IUPACName",
     "chembl_id": "InChIKey",
 }
 _CHEMICAL_RESPONSE_KEYS = {
-    "smiles": ("CanonicalSMILES", "ConnectivitySMILES", "SMILES"),
+    "smiles": ("SMILES", "IsomericSMILES"),  # PubChem renamed it, but accepts the old name
     "name": ("IUPACName", "Title"),
 }
+
+
+def _chembl_structures(field, values):
+    """Map ChEMBL IDs to InChIKeys for the molecules whose *field* is one of *values*."""
+    structures = {}
+    values = list(dict.fromkeys(values))
+    for offset in range(0, len(values), 100):
+        batch = values[offset:offset + 100]
+        try:
+            molecules = ChEMBL_Fetcher().get("molecule", filters={f"{field}__in": ",".join(batch)}, limit=1000).results
+        except _EXPECTED_TRANSLATION_ERRORS as exc:
+            warnings.warn(f"ChEMBL lookup failed for {len(batch)} compounds, so they have no result: {exc}", stacklevel=6)
+            continue
+        for molecule in molecules:
+            key = (molecule.get("molecule_structures") or {}).get("standard_inchi_key")
+            if key:
+                structures[molecule["molecule_chembl_id"]] = key
+    return structures
 
 
 def _chemical_records(ids, from_type, to_types):
@@ -191,15 +211,15 @@ def _chemical_records(ids, from_type, to_types):
         "name": pubchem_search_by_name, "smiles": pubchem_search_by_smiles,
         "inchikey": pubchem_search_by_inchikey,
     }
+    if from_type == "chembl_id":
+        structures = _chembl_structures("molecule_chembl_id", [str(source).upper() for source in ids])
     resolved = {}
     for source in dict.fromkeys(ids):
         try:
             if from_type == "cid":
                 cid = int(source)
             elif from_type == "chembl_id":
-                molecules = chembl_get_molecule(source).results
-                structures = (molecules[0].get("molecule_structures") or {}) if molecules else {}
-                key = structures.get("standard_inchi_key")
+                key = structures.get(str(source).upper())
                 cids = pubchem_search_by_inchikey(key).get_cids() if key else []
                 cid = cids[0] if cids else None
             else:
@@ -246,26 +266,16 @@ def _chemical_records(ids, from_type, to_types):
 
     chembl_ids = {}
     if "chembl_id" in to_types:
-        for cid, row in fetched.items():
-            matched_id = None
-            key = row.get("InChIKey")
-            if key:
-                try:
-                    molecules = chembl_search_molecules(key, limit=1).results
-                    if molecules:
-                        mol = molecules[0]
-                        matched_key = (mol.get("molecule_structures") or {}).get("standard_inchi_key")
-                        if matched_key == key:
-                            matched_id = mol.get("molecule_chembl_id")
-                except _EXPECTED_TRANSLATION_ERRORS as exc:
-                    logger.debug("Failed to resolve ChEMBL ID for CID %s", cid, exc_info=exc)
-            chembl_ids[cid] = matched_id
+        keys = {cid: row["InChIKey"] for cid, row in fetched.items() if row.get("InChIKey")}
+        found = _chembl_structures("molecule_structures__standard_inchi_key", keys.values())
+        by_key = {key: chembl_id for chembl_id, key in found.items()}
+        chembl_ids = {cid: by_key.get(key) for cid, key in keys.items()}
 
     records = []
     for source in ids:
         cid = resolved[source]
         row = fetched.get(cid, {})
-        record = {from_type: source, "cid": cid}
+        record = {from_type: source, "cid": source if cid is None and from_type == "cid" else cid}
         for target in to_types:
             if target == "chembl_id":
                 record[target] = chembl_ids.get(cid)
@@ -313,11 +323,12 @@ def translate_chemical_ids_kegg(
         print(result)
         #         source          target
         # 0  cpd:C00022  pubchem:3324
-        # 1  cpd:C00031  pubchem:5793
+        # 1  cpd:C00031  pubchem:3333
         ```
     """
-    
-    return convert_kegg(ids, from_db, to_db, kegg_conv, bulk=True)
+
+    ids = id_list(ids)
+    return finish(ids, convert_kegg(ids, from_db, to_db, kegg_conv, bulk=True), stacklevel=3)
 
 
 def translate_chembl_to_pubchem(
@@ -327,7 +338,7 @@ def translate_chembl_to_pubchem(
     """Translate ChEMBL molecule IDs to PubChem CIDs.
 
     Args:
-        chembl_ids: List of ChEMBL IDs (e.g., ["CHEMBL25", "CHEMBL1201585"]).
+        chembl_ids: List of ChEMBL IDs (e.g., ["CHEMBL25", "CHEMBL521"]).
         return_dict: If True, return dict mapping ChEMBL ID -> PubChem CID.
 
     Returns:
@@ -335,11 +346,11 @@ def translate_chembl_to_pubchem(
 
     Example:
         ```python
-        result = translate_chembl_to_pubchem(["CHEMBL25", "CHEMBL1201585"])
+        result = translate_chembl_to_pubchem(["CHEMBL25", "CHEMBL521"])
         print(result)
-        #       chembl_id  pubchem_cid
-        # 0       CHEMBL25         2244
-        # 1  CHEMBL1201585      5284616
+        #    chembl_id  pubchem_cid
+        # 0   CHEMBL25         2244
+        # 1  CHEMBL521         3672
         ```
     """
 
@@ -370,9 +381,10 @@ def translate_pubchem_to_chembl(
         ```
     """
 
+    cids = id_list(cids)
     result = translate_chemical_ids(cids, "cid", "chembl_id", return_dict)
     if return_dict:
         return result
     # Keep the legacy column order and the original input values (including strings).
     result["cid"] = cids
-    return result.loc[:, ["cid", "chembl_id"]].rename(columns={"cid": "pubchem_cid"})
+    return plain_strings(result.loc[:, ["cid", "chembl_id"]].rename(columns={"cid": "pubchem_cid"}))

@@ -23,9 +23,9 @@ from biodbs.analysis import ora_kegg, ora_go, ora_enrichr
 
 # KEGG pathway enrichment
 result = ora_kegg(
-    gene_list=["TP53", "BRCA1", "BRCA2", "ATM", "CHEK2"],
-    organism="hsa",
-    id_type="symbol"
+    genes=["TP53", "BRCA1", "BRCA2", "ATM", "CHEK2"],
+    species="human",
+    from_id_type="symbol"
 )
 
 # View results
@@ -53,13 +53,13 @@ ORA (Over-Representation Analysis) tests whether a gene set is enriched for gene
 from biodbs.analysis import ora_kegg
 
 result = ora_kegg(
-    gene_list=["TP53", "BRCA1", "BRCA2", "ATM"],
-    organism="hsa",
-    id_type="symbol"  # Auto-converts to Entrez
+    genes=["TP53", "BRCA1", "BRCA2", "ATM"],
+    species="human",
+    from_id_type="symbol"  # Auto-converts to Entrez
 )
 
 # Get significant pathways
-significant = result.significant_terms(alpha=0.05)
+significant = result.significant_terms(p_threshold=0.05)
 print(significant.as_dataframe())
 ```
 
@@ -68,7 +68,7 @@ print(significant.as_dataframe())
 ### ORAResult Object
 
 ```python
-result = ora_kegg(gene_list, organism="hsa")
+result = ora_kegg(gene_list, species="human")
 
 # Summary
 print(result.summary())
@@ -80,8 +80,8 @@ print(f"Tested: {len(result)} terms")
 df = result.as_dataframe()
 
 # Filter significant
-significant = result.significant_terms(alpha=0.05)
-significant = result.significant_terms(alpha=0.1, use_fdr=True)
+significant = result.significant_terms(p_threshold=0.05)
+significant = result.significant_terms(p_threshold=0.1, use_adjusted=True)
 ```
 
 ### Result Columns
@@ -91,7 +91,7 @@ significant = result.significant_terms(alpha=0.1, use_fdr=True)
 | `term_id` | Pathway/term identifier |
 | `term_name` | Pathway/term name |
 | `p_value` | Raw p-value |
-| `q_value` | FDR-adjusted p-value |
+| `adjusted_p_value` | FDR-adjusted p-value |
 | `overlap_count` | Number of genes overlapping |
 | `term_size` | Total genes in term |
 | `overlap_genes` | List of overlapping genes |

@@ -8,6 +8,23 @@ from pathlib import Path
 from typing import Optional, Dict, Any, List, Union, Iterator, Generator
 from datetime import datetime, timedelta
 
+import pandas as pd
+
+
+def plain_strings(frame: pd.DataFrame) -> pd.DataFrame:
+    """Store text columns as objects with None for missing values.
+
+    pandas 2 does this already. pandas 3 infers a ``str`` dtype instead, which turns
+    None into NaN (truthy, so ``if value`` checks break) and which polars can only
+    convert when pyarrow is installed.
+    """
+    text = [name for name, dtype in frame.dtypes.items() if isinstance(dtype, pd.StringDtype)]
+    if not text:
+        return frame
+    frame = frame.copy()
+    for name in text:
+        frame[name] = frame[name].astype(object).where(frame[name].notna(), None)
+    return frame
 
 
 class BaseFetchedData:

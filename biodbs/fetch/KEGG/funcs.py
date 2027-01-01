@@ -2,6 +2,8 @@
 
 from typing import List, Optional, Union
 
+from biodbs._species import Species, species_as
+from biodbs.data._taxa import TaxaFetchedData
 from biodbs.data.KEGG.data import KEGGFetchedData
 from biodbs.fetch.KEGG.kegg_fetcher import KEGG_Fetcher
 
@@ -35,13 +37,17 @@ def kegg_info(database: str) -> KEGGFetchedData:
 
 def kegg_list(
     database: str,
-    organism: Optional[str] = None,
+    organism: Species | str | int | None = None,
+    *,
+    species: Species | str | int | None = None,
 ) -> KEGGFetchedData:
     """List entries in a KEGG database.
 
     Args:
         database: Database name (e.g., "pathway", "module", "compound").
-        organism: Organism code for pathway/module lists (e.g., "hsa" for human).
+        organism: Organism for pathway lists: a KEGG code such as "hsa", or any
+            other name or NCBI taxon ID that :class:`Species` knows.
+        species: Another name for ``organism``; wins if both are given.
 
     Returns:
         KEGGFetchedData containing a list of entries with IDs and descriptions.
@@ -51,8 +57,8 @@ def kegg_list(
         >>> df = data.as_dataframe()
     """
     kwargs = {"operation": "list", "database": database}
-    if organism:
-        kwargs["organism"] = organism
+    if species or organism:
+        kwargs["organism"] = species_as(species or organism, "kegg_code")
     return _get_fetcher().get(**kwargs)
 
 
@@ -195,6 +201,17 @@ def kegg_link(
     return _get_fetcher().get(
         operation="link", target_db=target_db, source_db=source
     )
+
+
+def kegg_get_taxa() -> TaxaFetchedData:
+    """Get every KEGG organism by its code (such as ``hsa``), with its NCBI taxid.
+
+    Many of the taxids are strains, not species.
+    """
+    taxids = {link["source_id"].removeprefix("gn:"): link["target_id"].removeprefix("taxid:")
+              for link in kegg_link("taxonomy", "genome")}
+    genomes = (genome["description"].partition("; ") for genome in kegg_list("genome"))
+    return TaxaFetchedData((code, name, taxids.get(code)) for code, _, name in genomes)
 
 
 def kegg_ddi(drug_entries: List[str]) -> KEGGFetchedData:

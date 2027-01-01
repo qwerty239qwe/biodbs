@@ -91,6 +91,7 @@ __all__ = [
     "kegg_get_batch",
     "kegg_conv",
     "kegg_link",
+    "kegg_get_taxa",
     "kegg_ddi",
     # QuickGO
     "quickgo_search_terms",
@@ -173,6 +174,7 @@ __all__ = [
     "ensembl_get_genetree_member",
     "ensembl_get_assembly_info",
     "ensembl_get_species_info",
+    "ensembl_get_taxa",
     # Disease Ontology
     "do_get_term",
     "do_get_terms",
@@ -207,6 +209,7 @@ __all__ = [
     "silva_list_archive_releases",
     "silva_get_readme",
     "silva_get_citation",
+    "silva_get_taxa",
     "silva_download_file",
     "silva_download_classifier",
     # HOMD
@@ -216,6 +219,7 @@ __all__ = [
     "homd_get_table",
     "homd_get_text",
     "homd_get_taxon_table",
+    "homd_get_taxa",
     "homd_get_taxonomic_hierarchy",
     "homd_get_hmt_lineage",
     "homd_get_genome_metadata",
@@ -233,6 +237,7 @@ __all__ = [
     "gtdb_get_file_descriptions",
     "gtdb_get_md5sums",
     "gtdb_get_taxonomy",
+    "gtdb_get_taxa",
     "gtdb_get_metadata",
     "gtdb_get_tree",
     "gtdb_download_file",

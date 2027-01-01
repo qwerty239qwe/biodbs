@@ -12,12 +12,12 @@ Every database has its own vocabulary for the same concept:
     Universal alias     BioMart            NCBI           UniProt      Ensembl REST     HGNC
     ==================  =================  ============  ===========  ===============  ==============
     gene_symbol         external_gene_name symbol         Gene_Name    HGNC             symbol
-    hgnc_id             hgnc_id            —              —            —                hgnc_id
+    hgnc_id             hgnc_id            —              HGNC         —                hgnc_id
     entrez_id           entrezgene_id      gene_id        GeneID       EntrezGene       entrez_id
     ensembl_gene_id     ensembl_gene_id    ensembl_gene.. Ensembl      ensembl_gene_id  ensembl_gene_id
     uniprot_id          uniprot_gn_id      uniprot        UniProtKB_AC-ID  Uniprot_gn   uniprot_ids
-    refseq_mrna         refseq_mrna        refseq_acc..   —            RefSeq_mRNA      refseq_accession
-    ensembl_protein_id  ensembl_peptide_id —              —            —                —
+    refseq_mrna         refseq_mrna        refseq_acc..   RefSeq_Nucleotide  RefSeq_mRNA  refseq_accession
+    ensembl_protein_id  ensembl_peptide_id —              Ensembl_Protein  —            —
     ==================  =================  ============  ===========  ===============  ==============
 
 Usage
@@ -101,8 +101,13 @@ NCBI_ID_MAP: dict[str, str] = {
 UNIPROT_ID_MAP: dict[str, str] = {
     GeneIDType.GENE_SYMBOL:     "Gene_Name",
     GeneIDType.ENSEMBL_GENE_ID: "Ensembl",
+    GeneIDType.ENSEMBL_TRANSCRIPT_ID: "Ensembl_Transcript",
+    GeneIDType.ENSEMBL_PROTEIN_ID: "Ensembl_Protein",
     GeneIDType.ENTREZ_ID:       "GeneID",
+    GeneIDType.HGNC_ID:         "HGNC",
+    GeneIDType.HGNC_SYMBOL:     "Gene_Name",
     GeneIDType.UNIPROT_ID:      "UniProtKB_AC-ID",
+    GeneIDType.REFSEQ_MRNA:     "RefSeq_Nucleotide",
     GeneIDType.REFSEQ_PROTEIN:  "RefSeq_Protein",
     GeneIDType.PDB_ID:          "PDB",
 }

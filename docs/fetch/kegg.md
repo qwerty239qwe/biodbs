@@ -105,6 +105,19 @@ pathways = kegg_link("pathway", ["hsa:7157", "hsa:672"])
 compounds = kegg_link("compound", "hsa00010")
 ```
 
+## All Taxa
+
+```python
+from biodbs.fetch import kegg_get_taxa
+
+taxa = kegg_get_taxa()
+taxa.as_dataframe()  # columns: id, name, taxid
+taxa["hsa"]["taxid"]  # 9606
+```
+
+This covers every KEGG organism by its code. Many taxids are strains, not species. To combine it with other databases, see
+[One table for all databases](../taxonomy/mapping.md#one-table-for-all-databases).
+
 ## Drug-Drug Interactions
 
 ```python

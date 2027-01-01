@@ -23,8 +23,6 @@ get_rate_limiter().set_rate(_HOST, 3)
 
 
 class _ListingParser(HTMLParser):
-    # ponytail: same Apache-autoindex parse as SILVA; copy 12 lines rather than
-    # share a module for 2 users — extract when a 3rd needs it.
     def __init__(self):
         super().__init__()
         self.links: list[str] = []

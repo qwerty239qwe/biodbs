@@ -64,9 +64,9 @@ mapping = translate_gene_to_uniprot(["TP53", "BRCA1", "EGFR"])
 
 # Perform pathway enrichment
 result = ora_kegg(
-    gene_list=["TP53", "BRCA1", "BRCA2", "ATM"],
-    organism="hsa",
-    id_type="symbol"
+    genes=["TP53", "BRCA1", "BRCA2", "ATM"],
+    species="human",
+    from_id_type="symbol"
 )
 ```
 

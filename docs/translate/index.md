@@ -38,15 +38,15 @@ genes = translate_gene_ids(
 
 # Gene symbols to UniProt accessions
 proteins = translate_protein_ids(
-    ["TP53", "BRCA1", "EGFR"], "Gene_Name", "UniProtKB_AC-ID", return_dict=True
+    ["TP53", "BRCA1", "EGFR"], "gene_symbol", "uniprot_id", return_dict=True
 )
 # {'TP53': 'P04637', 'BRCA1': 'P38398', 'EGFR': 'P00533'}
 
 # UniProt to NCBI Gene ID
 mapping = translate_protein_ids(
     ["P04637", "P00533"],
-    from_type="UniProtKB_AC-ID",
-    to_type="GeneID",
+    from_type="uniprot_id",
+    to_type="entrez_id",
     return_dict=True
 )
 # {'P04637': '7157', 'P00533': '1956'}
@@ -83,7 +83,7 @@ taxa = translate_taxon_names(
     mapper=mapper,
 )
 # hub_taxid: 562, 562, missing
-# name_status: accepted, synonym, unmatched
+# name_status: accepted, synonym, doubtful, fuzzy, unmatched
 ```
 
 This is a thin wrapper over `mapper.map_names`: it preserves input order,
@@ -118,8 +118,8 @@ result = translate_chemical_ids(
 # Protein IDs
 result = translate_protein_ids(
     ["P04637"],
-    from_type="UniProtKB_AC-ID",
-    to_type=["GeneID", "Ensembl", "Gene_Name"],
+    from_type="uniprot_id",
+    to_type=["entrez_id", "ensembl_gene_id", "gene_symbol"],
 )
 ```
 
@@ -233,7 +233,7 @@ result = translate_gene_ids(
 # Equivalent: mapper.map(["TP53"], "gene_symbol", "entrez_id", return_dict=True)
 ```
 
-`ChemicalMapper(database="auto")` and `ProteinMapper(organism=9606,
+`ChemicalMapper(database="auto")` and `ProteinMapper(species="human",
 reviewed_only=True)` offer the same optional pattern. These are immutable
 configuration objects, not result caches or new HTTP clients. Passing explicit
 backend/species/organism/review settings conflicting with the mapper raises
@@ -249,7 +249,16 @@ for whole-database conversion. An empty list without `bulk=True` makes no reques
 
 ## Error Handling
 
-Missing or unmappable IDs return `None` or `NaN`:
+IDs must be a list or another collection. A single string raises `TypeError`, because it
+would otherwise be searched one letter at a time.
+
+An ID without a result either keeps its row with `None`, or is named in a warning:
+
+```text
+UserWarning: No result for 1 of 3 IDs: NOTAGENE
+```
+
+If a whole target type fails when you ask for several, a warning says so.
 
 Ensembl and ChEMBL/PubChem translators also return missing mappings for expected
 API/network failures. Use the fetcher APIs directly when you need to distinguish
@@ -262,7 +271,7 @@ mapping = translate_gene_to_uniprot(
     ["TP53", "NOT_A_GENE", "BRCA1"]
 )
 # {'TP53': 'P04637', 'BRCA1': 'P38398'}
-# Note: 'NOT_A_GENE' is not in the result
+# UserWarning: No result for 1 of 3 IDs: NOT_A_GENE
 ```
 
 ## Next Steps

@@ -229,11 +229,20 @@ def test_ncbi_repeated_page_token_fails_instead_of_looping():
             fetcher.get_genes_by_id([7157])
 
 
+@pytest.mark.parametrize("from_type,database", [("entrez_id", "EntrezGene"), ("gene_symbol", None)])
+def test_ensembl_is_told_which_ids_are_entrez_ids(from_type, database):
+    # Ensembl matches a bare number in any database: 1956 also finds CHRNA2.
+    with patch("biodbs.fetch.ensembl.funcs.ensembl_get_xrefs_symbol", return_value=SimpleNamespace(
+        results=[{"id": "ENSG00000146648", "type": "gene"}])) as lookup:
+        translate_gene_ids(["1956"], from_type, "ensembl_gene_id", database="ensembl")
+    assert lookup.call_args.kwargs.get("external_db") == database
+
+
 @pytest.mark.parametrize("key", [None, "OTHER-STRUCTURE"])
 def test_chembl_search_hit_requires_matching_structure(key):
     with patch("biodbs._funcs.translate.chem.pubchem_get_properties",
                return_value=SimpleNamespace(results=[{"InChIKey": "ASPIRIN-KEY"}])), \
-         patch("biodbs._funcs.translate.chem.chembl_search_molecules", return_value=SimpleNamespace(
+         patch("biodbs._funcs.translate.chem.ChEMBL_Fetcher.get", return_value=SimpleNamespace(
              results=[{"molecule_chembl_id": "CHEMBL_WRONG",
                        "molecule_structures": {"standard_inchi_key": key}}]
          )):
@@ -241,8 +250,8 @@ def test_chembl_search_hit_requires_matching_structure(key):
 
 
 def test_chembl_pubchem_cross_reference_is_not_used_as_a_compound_id():
-    with patch("biodbs._funcs.translate.chem.chembl_get_molecule", return_value=SimpleNamespace(
-        results=[{"cross_references": [{"xref_src": "PubChem", "xref_id": "999999"}],
+    with patch("biodbs._funcs.translate.chem.ChEMBL_Fetcher.get", return_value=SimpleNamespace(
+        results=[{"molecule_chembl_id": "CHEMBL25", "cross_references": [{"xref_src": "PubChem", "xref_id": "999999"}],
                   "molecule_structures": {"standard_inchi_key": "ASPIRIN-KEY"}}]
     )), patch("biodbs._funcs.translate.chem.pubchem_search_by_inchikey",
               return_value=SimpleNamespace(get_cids=lambda: [2244])):

@@ -4,11 +4,13 @@ from typing import Dict, Any, List, Optional, Union
 from pathlib import Path
 import logging
 import os
+import warnings
 
 from biodbs.fetch._base import BaseAPIConfig, NameSpace, BaseDataFetcher
 from biodbs.fetch._download import download_binary
 from biodbs.fetch._rate_limit import request_with_retry, get_rate_limiter
 from biodbs.exceptions import raise_for_status
+from biodbs._species import species_as
 from biodbs.data.NCBI._data_model import (
     NCBIBase,
     NCBIGeneEndpoint,
@@ -28,6 +30,11 @@ logger = logging.getLogger(__name__)
 # Static NCBI FTP archives (separate from the Datasets REST API host).
 _BLAST_DB_URL = "https://ftp.ncbi.nlm.nih.gov/blast/db/"
 _TAXDUMP_URL = "https://ftp.ncbi.nlm.nih.gov/pub/taxonomy/new_taxdump/"
+
+
+def _species_level(taxon) -> str:
+    """Name a species, as our taxon ID for yeast is a strain: right for its genes, but not its genomes."""
+    return str(taxon if str(taxon).isdigit() else species_as(taxon, "scientific_name"))
 
 
 class NCBI_APIConfig(BaseAPIConfig):
@@ -180,6 +187,7 @@ class NCBI_Fetcher(BaseDataFetcher):
         page_size: int = 100,
         query: Optional[str] = None,
         types: Optional[List[str]] = None,
+        products: bool = False,
     ) -> NCBIGeneFetchedData:
         """Get gene data reports by NCBI Gene IDs.
 
@@ -189,6 +197,8 @@ class NCBI_Fetcher(BaseDataFetcher):
             page_size: Results per page (max 1000).
             query: Additional search query.
             types: Gene type filter (e.g., ["PROTEIN_CODING"]).
+            products: Read product reports, which list transcripts and proteins but
+                omit cross-references such as Ensembl IDs.
 
         Returns:
             NCBIGeneFetchedData with gene reports.
@@ -214,7 +224,7 @@ class NCBI_Fetcher(BaseDataFetcher):
         if types:
             params["types"] = types
 
-        return self._get_gene_reports(endpoint, params, gene_ids)
+        return self._get_gene_reports(endpoint, params, gene_ids, products)
 
     def get_genes_by_symbol(
         self,
@@ -222,6 +232,7 @@ class NCBI_Fetcher(BaseDataFetcher):
         taxon: Union[int, str] = "human",
         returned_content: Optional[str] = None,
         page_size: int = 100,
+        products: bool = False,
     ) -> NCBIGeneFetchedData:
         """Get gene data reports by gene symbols and taxon.
 
@@ -230,6 +241,8 @@ class NCBI_Fetcher(BaseDataFetcher):
             taxon: Taxon ID, common name, or scientific name.
             returned_content: Content type.
             page_size: Results per page.
+            products: Read product reports, which list transcripts and proteins but
+                omit cross-references such as Ensembl IDs.
 
         Returns:
             NCBIGeneFetchedData with gene reports.
@@ -245,20 +258,21 @@ class NCBI_Fetcher(BaseDataFetcher):
 
         symbols_str = ",".join(symbols)
         endpoint = NCBIGeneEndpoint.GENE_BY_SYMBOL.value.format(
-            symbols=symbols_str, taxon=str(taxon)
+            symbols=symbols_str, taxon=species_as(taxon, "taxon_id")
         )
 
         params = {"page_size": page_size}
         if returned_content:
             params["returned_content"] = returned_content
 
-        return self._get_gene_reports(endpoint, params, symbols)
+        return self._get_gene_reports(endpoint, params, symbols, products)
 
     def get_genes_by_accession(
         self,
         accessions: List[str],
         returned_content: Optional[str] = None,
         page_size: int = 100,
+        products: bool = False,
     ) -> NCBIGeneFetchedData:
         """Get gene data reports by RefSeq accessions.
 
@@ -266,6 +280,8 @@ class NCBI_Fetcher(BaseDataFetcher):
             accessions: List of RefSeq accessions (e.g., ["NM_000546.6"]).
             returned_content: Content type.
             page_size: Results per page.
+            products: Read product reports, which list transcripts and proteins but
+                omit cross-references such as Ensembl IDs.
 
         Returns:
             NCBIGeneFetchedData with gene reports.
@@ -280,13 +296,15 @@ class NCBI_Fetcher(BaseDataFetcher):
         if returned_content:
             params["returned_content"] = returned_content
 
-        return self._get_gene_reports(endpoint, params, accessions)
+        return self._get_gene_reports(endpoint, params, accessions, products)
 
-    def _get_gene_reports(self, endpoint, params, query_ids):
+    def _get_gene_reports(self, endpoint, params, query_ids, products=False):
         """Read every page for explicit-ID queries without losing total counts."""
+        if products:
+            endpoint = endpoint.replace("dataset_report", "product_report")
         data = self._make_request(endpoint, params=params)
         reports = list(data.get("reports", []))
-        warnings = list(data.get("warnings", []))
+        notices = list(data.get("warnings", []))
         token = data.get("next_page_token")
         seen = set()
         while token:
@@ -295,9 +313,9 @@ class NCBI_Fetcher(BaseDataFetcher):
             seen.add(token)
             page = self._make_request(endpoint, params={**params, "page_token": token})
             reports.extend(page.get("reports", []))
-            warnings.extend(page.get("warnings", []))
+            notices.extend(page.get("warnings", []))
             token = page.get("next_page_token")
-        return NCBIGeneFetchedData({**data, "reports": reports, "warnings": warnings,
+        return NCBIGeneFetchedData({**data, "reports": reports, "warnings": notices,
                                    "next_page_token": None}, query_ids=query_ids)
 
     def get_genes_by_taxon(
@@ -324,7 +342,7 @@ class NCBI_Fetcher(BaseDataFetcher):
             >>> fetcher = NCBI_Fetcher()
             >>> genes = fetcher.get_genes_by_taxon("human", query="kinase")
         """
-        endpoint = NCBIGeneEndpoint.GENE_BY_TAXON.value.format(taxon=str(taxon))
+        endpoint = NCBIGeneEndpoint.GENE_BY_TAXON.value.format(taxon=species_as(taxon, "taxon_id"))
 
         params = {"page_size": page_size}
         if query:
@@ -361,7 +379,7 @@ class NCBI_Fetcher(BaseDataFetcher):
         if not taxons:
             return NCBITaxonomyFetchedData({}, query_taxons=[])
 
-        taxons_str = ",".join(str(t) for t in taxons)
+        taxons_str = ",".join(_species_level(taxon) for taxon in taxons)
         endpoint = NCBITaxonomyEndpoint.TAXONOMY_BY_TAXON.value.format(taxons=taxons_str)
 
         params = {"page_size": page_size}
@@ -418,7 +436,7 @@ class NCBI_Fetcher(BaseDataFetcher):
         Returns:
             NCBIGenomeFetchedData with genome reports.
         """
-        endpoint = NCBIGenomeEndpoint.GENOME_BY_TAXON.value.format(taxon=str(taxon))
+        endpoint = NCBIGenomeEndpoint.GENOME_BY_TAXON.value.format(taxon=_species_level(taxon))
 
         params = {"page_size": page_size}
         if page_token:
@@ -579,22 +597,60 @@ class NCBI_Fetcher(BaseDataFetcher):
 
     _ESEARCH_URL = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi"
 
-    def taxonomy_name_to_id(self, names: List[str]) -> Dict[str, int]:
+    def taxonomy_name_to_id(
+        self, names: List[str], *, within: Optional[Union[int, str]] = None
+    ) -> Dict[str, int]:
         """Resolve scientific names to NCBI taxonomy IDs via E-utilities esearch.
 
         Args:
             names: Scientific names, e.g. ``["Escherichia coli"]``.
+            within: Parent taxon, as a name or taxid, that matches must fall under.
 
         Returns:
             Mapping of each resolved name to its taxid. Names with no hit are omitted.
+            Names shared by several taxa (*Bacillus* is a bacterium and an insect) are
+            also omitted, with a warning listing the candidate taxids; pass e.g.
+            ``within="Bacteria"`` to choose one.
         """
         resolved: Dict[str, int] = {}
+        for name, taxids in self.taxonomy_name_candidates(names, within=within).items():
+            if len(taxids) == 1:
+                resolved[name] = taxids[0]
+            else:
+                warnings.warn(
+                    f"{name!r} is the name of several NCBI taxa {taxids}; left unresolved. "
+                    "Pass within= a parent taxon to choose one.", stacklevel=2
+                )
+        return resolved
+
+    def taxonomy_name_candidates(
+        self, names: List[str], *, within: Optional[Union[int, str]] = None
+    ) -> Dict[str, List[int]]:
+        """Find every NCBI taxid (up to 20) that has each scientific name.
+
+        Args:
+            names: Scientific names, e.g. ``["Bacillus"]``.
+            within: Parent taxon, as a name or taxid, that matches must fall under.
+
+        Returns:
+            Mapping of each name to its taxids. Names with no hit are omitted.
+
+        Raises:
+            ValueError: If NCBI does not know the *within* taxon.
+        """
+        found: Dict[str, List[int]] = {}
+        subtree = None
+        if within is not None:
+            parent = str(within).replace('"', " ")
+            subtree = f"txid{parent}[Subtree]" if parent.isdigit() else f'"{parent}"[Subtree]'
         for name in names:
+            # Quoted, or Entrez reads the brackets in "[Clostridium] scindens" as a field tag.
+            quoted = name.replace('"', " ")
             params = {
                 "db": "taxonomy",
-                "term": f"{name}[Scientific Name]",
+                "term": f'"{quoted}"[Scientific Name]' + (f" AND {subtree}" if subtree else ""),
                 "retmode": "json",
-                "retmax": "1",
+                "retmax": "20",
             }
             if self._api_config.has_api_key:
                 params["api_key"] = self._api_config._api_key
@@ -606,32 +662,12 @@ class NCBI_Fetcher(BaseDataFetcher):
             )
             if response.status_code != 200:
                 raise_for_status(response, "NCBI", url=self._ESEARCH_URL)
-            idlist = response.json().get("esearchresult", {}).get("idlist", [])
+            result = response.json().get("esearchresult", {})
+            unknown = [*result.get("errorlist", {}).get("phrasesnotfound", []),
+                       *result.get("warninglist", {}).get("quotedphrasesnotfound", [])]
+            if subtree in unknown:
+                raise ValueError(f"Unknown parent taxon: {within!r}")
+            idlist = result.get("idlist", [])
             if idlist:
-                resolved[name] = int(idlist[0])
-        return resolved
-
-
-if __name__ == "__main__":
-    fetcher = NCBI_Fetcher()
-
-    # Test version
-    print("=== API Version ===")
-    version = fetcher.get_version()
-    print(f"Version: {version}")
-
-    # Test gene by ID
-    print("\n=== Gene by ID ===")
-    genes = fetcher.get_genes_by_id([7157, 672])
-    print(genes.summary())
-
-    # Test gene by symbol
-    print("\n=== Gene by Symbol ===")
-    genes = fetcher.get_genes_by_symbol(["TP53", "BRCA1"], taxon="human")
-    print(f"Found {len(genes)} genes")
-    print(f"ID mapping: {genes.to_id_mapping()}")
-
-    # Test taxonomy
-    print("\n=== Taxonomy ===")
-    tax = fetcher.get_taxonomy([9606, 10090])
-    print(tax.as_dataframe())
+                found[name] = [int(taxid) for taxid in idlist]
+        return found

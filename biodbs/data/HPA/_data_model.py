@@ -273,34 +273,3 @@ class HPABulkDownloadModel(BaseModel):
             "xml": "proteinatlas.xml.gz",
         }
         return f"{base_url}/{file_map[self.file_type]}"
-
-
-if __name__ == "__main__":
-    # Test HPAEntryModel
-    print("=== HPAEntryModel Tests ===")
-    entry = HPAEntryModel(ensembl_id="ENSG00000134057", format="json")
-    print(f"Entry URL: {entry.build_url()}")
-
-    # Test HPASearchModel
-    print("\n=== HPASearchModel Tests ===")
-    search = HPASearchModel(query="TP53", format="json", compress="no")
-    print(f"Search URL: {search.build_url()}")
-    print(f"Query params: {search.build_query_params()}")
-
-    # Test HPASearchDownloadModel
-    print("\n=== HPASearchDownloadModel Tests ===")
-    download = HPASearchDownloadModel(
-        search="TP53",
-        format="json",
-        columns=["g", "gs", "eg", "gd"],
-    )
-    print(f"Download URL: {download.build_url()}")
-    print(f"Query params: {download.build_query_params()}")
-
-    # Test HPABulkDownloadModel
-    print("\n=== HPABulkDownloadModel Tests ===")
-    bulk = HPABulkDownloadModel(file_type="json")
-    print(f"Bulk download URL: {bulk.build_url()}")
-
-    bulk_versioned = HPABulkDownloadModel(file_type="xml", version="24")
-    print(f"Versioned bulk URL: {bulk_versioned.build_url()}")

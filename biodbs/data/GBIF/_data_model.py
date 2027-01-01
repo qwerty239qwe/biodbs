@@ -15,6 +15,7 @@ class GBIFMatch:
     match_type: str | None = None      # EXACT / FUZZY / HIGHERRANK / NONE
     confidence: int | None = None
     is_synonym: bool = False
+    accepted_name: str | None = None   # differs from canonical_name for synonyms
 
     def to_dict(self) -> dict:
         return {
@@ -26,4 +27,5 @@ class GBIFMatch:
             "match_type": self.match_type,
             "confidence": self.confidence,
             "is_synonym": self.is_synonym,
+            "accepted_name": self.accepted_name,
         }

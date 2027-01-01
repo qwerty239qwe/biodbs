@@ -291,6 +291,16 @@ class Comment(BaseModel):
 # ----- Cross-Reference Models -----
 
 
+def drop_ferret_ids(ids: List[str], mouse: bool = False) -> List[str]:
+    """Drop the ferret Ensembl IDs that UniProt lists for most mouse proteins, often first.
+
+    A ferret ID that stands alone is kept, unless the protein is known to be from *mouse*.
+    Mouse was the only one of 10 vertebrates with another species' IDs in December 2026.
+    """
+    own = [id_ for id_ in ids if not id_.startswith("ENSMPU")]
+    return own if own or mouse else ids
+
+
 class CrossReference(BaseModel):
     """Cross-reference to external database."""
 
@@ -475,8 +485,15 @@ class UniProtEntry(BaseModel):
 
     @property
     def ensembl_gene_id(self) -> Optional[str]:
-        """Get Ensembl gene ID."""
-        return self.get_xref("Ensembl")
+        """Get Ensembl gene ID, without its version."""
+        genes = [
+            prop["value"].split(".")[0]
+            for xref in self.uniProtKBCrossReferences or []
+            if xref.database == "Ensembl"  # xref.id is the transcript
+            for prop in xref.properties or []
+            if prop.get("key") == "GeneId"
+        ]
+        return next(iter(drop_ferret_ids(genes, mouse=self.tax_id == 10090)), None)
 
     @property
     def entrez_gene_id(self) -> Optional[str]:

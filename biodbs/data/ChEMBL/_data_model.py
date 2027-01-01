@@ -284,28 +284,3 @@ class ChEMBLModel(BaseModel):
         params["format"] = fmt
 
         return params
-
-
-if __name__ == "__main__":
-    # Test basic validation
-    model = ChEMBLModel(resource="molecule", chembl_id="CHEMBL25", limit=10)
-    print(f"Path: {model.build_path()}")
-    print(f"Params: {model.build_query_params()}")
-
-    # Test search
-    search_model = ChEMBLModel(
-        resource="molecule",
-        search_query="aspirin",
-        limit=5
-    )
-    print(f"Search path: {search_model.build_path()}")
-    print(f"Search params: {search_model.build_query_params()}")
-
-    # Test filters
-    filter_model = ChEMBLModel(
-        resource="activity",
-        filters={"target_chembl_id": "CHEMBL240", "pchembl_value__gte": 5},
-        limit=100
-    )
-    print(f"Filter path: {filter_model.build_path()}")
-    print(f"Filter params: {filter_model.build_query_params()}")

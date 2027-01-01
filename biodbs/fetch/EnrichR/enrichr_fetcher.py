@@ -5,6 +5,7 @@ import logging
 import requests
 
 from biodbs.fetch._base import BaseAPIConfig, NameSpace, BaseDataFetcher
+from biodbs._species import Species, species_as
 from biodbs.exceptions import raise_for_status
 from biodbs.data.EnrichR._data_model import (
     EnrichRBase,
@@ -15,6 +16,12 @@ from biodbs.data.EnrichR._data_model import (
 from biodbs.data.EnrichR.data import EnrichRFetchedData, EnrichRLibrariesData
 
 logger = logging.getLogger(__name__)
+
+
+def enrichr_organism(organism) -> str:
+    """EnrichR's own name for an organism; it calls zebrafish "fish"."""
+    name = str(species_as(organism, "common_name")).lower()
+    return "fish" if name == "zebrafish" else name
 
 
 class EnrichR_APIConfig(BaseAPIConfig):
@@ -63,13 +70,13 @@ class EnrichR_Fetcher(BaseDataFetcher):
         ```
     """
 
-    def __init__(self, organism: str = "human"):
+    def __init__(self, organism: Species | str | int = "human"):
         """Initialize EnrichR fetcher.
 
         Args:
             organism: Target organism (human, mouse, fly, yeast, worm, fish).
         """
-        self._organism = organism.lower()
+        self._organism = enrichr_organism(organism)
         self._api_config = EnrichR_APIConfig(self._get_base_url())
         super().__init__(self._api_config, NameSpace(EnrichRAddListModel), {})
 
@@ -85,13 +92,13 @@ class EnrichR_Fetcher(BaseDataFetcher):
         }
         return organism_map.get(self._organism, EnrichRBase.HUMAN.value)
 
-    def set_organism(self, organism: str):
+    def set_organism(self, organism: Species | str | int):
         """Change the target organism.
 
         Args:
             organism: Target organism (human, mouse, fly, yeast, worm, fish).
         """
-        self._organism = organism.lower()
+        self._organism = enrichr_organism(organism)
         self._api_config.set_base_url(self._get_base_url())
 
     def _add_list(
@@ -497,23 +504,3 @@ class EnrichR_Fetcher(BaseDataFetcher):
         """
         library = f"WikiPathway_{year}_Human"
         return self.enrich(genes, library)
-
-
-if __name__ == "__main__":
-    fetcher = EnrichR_Fetcher()
-
-    # Test get libraries
-    print("=== Available Libraries ===")
-    libs = fetcher.get_libraries()
-    print(f"Found {len(libs)} libraries")
-    kegg_libs = libs.search("KEGG")
-    print(f"KEGG libraries: {kegg_libs.get_library_names()}")
-
-    # Test enrichment
-    print("\n=== KEGG Enrichment ===")
-    genes = ["TP53", "BRCA1", "EGFR", "MYC", "KRAS", "AKT1", "PIK3CA"]
-    result = fetcher.enrich_kegg(genes)
-    print(f"Found {len(result)} terms")
-    top = result.top_terms(5)
-    for term in top.get_enrichment_terms():
-        print(f"  {term.term_name}: p={term.adjusted_p_value:.2e}")

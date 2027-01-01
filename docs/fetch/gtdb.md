@@ -54,6 +54,20 @@ success. Failed transfers remove the temporary file and preserve any existing
 destination. A trailing separator makes `dest` a directory even if it does not
 exist yet.
 
+## All Taxa
+
+```python
+from biodbs.fetch import gtdb_get_taxa
+
+taxa = gtdb_get_taxa()
+taxa.as_dataframe()  # columns: id, name, taxid
+taxa["s__Escherichia coli"]["taxid"]  # 562
+```
+
+This covers every bacterial and archaeal species and downloads about 290 MB. GTDB does not
+publish one taxid per species, so `taxid` is the one most of its genomes carry. To combine it with other databases, see
+[One table for all databases](../taxonomy/mapping.md#one-table-for-all-databases).
+
 ## Convenience Functions
 
 ```python

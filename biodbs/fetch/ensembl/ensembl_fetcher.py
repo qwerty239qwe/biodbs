@@ -1,5 +1,6 @@
 """Ensembl REST API fetcher following the standardized pattern."""
 
+from biodbs._species import species_as
 from biodbs.fetch._base import BaseAPIConfig, NameSpace, BaseDataFetcher
 from biodbs.fetch._rate_limit import get_http_session
 from biodbs.data.Ensembl._data_model import (
@@ -15,6 +16,12 @@ import requests
 logger = logging.getLogger(__name__)
 
 BASE_URL = "https://rest.ensembl.org"
+
+
+def _species_name(species):
+    """Ensembl's production name, e.g. "saccharomyces_cerevisiae"; it does not know "yeast" or "sce"."""
+    name = species_as(species, "scientific_name")
+    return None if name is None else str(name).lower().replace(" ", "_")
 
 
 def _build_ensembl_url(params: Dict[str, Any]) -> str:
@@ -117,6 +124,8 @@ class Ensembl_Fetcher(BaseDataFetcher):
             headers["Content-Type"] = "application/json"
             response = get_http_session().post(url, json=request_body, params=query_params, headers=headers, timeout=30)
         else:
+            # Ensembl's cache ignores Accept and returns whichever format was stored last.
+            headers["Content-Type"] = headers["Accept"]
             response = get_http_session().get(url, params=query_params, headers=headers, timeout=30)
 
         return response
@@ -140,7 +149,8 @@ class Ensembl_Fetcher(BaseDataFetcher):
             endpoint: Ensembl endpoint (e.g., "lookup/id", "sequence/id").
             id: Ensembl stable ID for single lookups.
             ids: List of IDs for batch requests.
-            species: Species name (e.g., "human", "homo_sapiens").
+            species: Species in any spelling :class:`Species` knows (e.g., "human",
+                "hsa", 9606), or any other name or taxon ID that Ensembl accepts.
             symbol: Gene symbol for symbol-based lookups.
             region: Genomic region (e.g., "X:1000000..1000100:1").
             gene: Gene name or ID for phenotype endpoints.
@@ -151,6 +161,10 @@ class Ensembl_Fetcher(BaseDataFetcher):
         Returns:
             EnsemblFetchedData with parsed results.
         """
+        species = _species_name(species)
+        for option in ("target_species", "prune_species"):
+            if option in kwargs:
+                kwargs[option] = _species_name(kwargs[option])
         is_valid, err_msg = self._namespace.validate(
             endpoint=endpoint,
             id=id,
@@ -1073,28 +1087,3 @@ class Ensembl_Fetcher(BaseDataFetcher):
             strain_collection=strain_collection,
             hide_strain_info=hide_strain_info,
         )
-
-
-if __name__ == "__main__":
-    fetcher = Ensembl_Fetcher()
-
-    # Test lookup
-    print("=== Lookup TP53 ===")
-    gene = fetcher.lookup("ENSG00000141510", expand=True)
-    print(f"Gene: {gene.results[0].get('display_name')}")
-    print(f"Biotype: {gene.results[0].get('biotype')}")
-
-    # Test sequence
-    print("\n=== Get CDS Sequence ===")
-    seq = fetcher.get_sequence("ENST00000269305", sequence_type="cds")
-    print(f"Sequence length: {len(seq.text)} characters")
-
-    # Test xrefs
-    print("\n=== Cross References ===")
-    xrefs = fetcher.get_xrefs("ENSG00000141510", external_db="HGNC")
-    print(f"Found {len(xrefs)} cross-references")
-
-    # Test variation
-    print("\n=== Variant Info ===")
-    var = fetcher.get_variation("human", "rs56116432")
-    print(f"Variant: {var.results[0].get('name', 'N/A')}")

@@ -102,6 +102,9 @@ class TranscriptInfo(BaseModel):
     name: Optional[str] = Field(default=None, description="Transcript name")
     length: Optional[int] = Field(default=None, description="Transcript length")
     protein: Optional[Dict[str, Any]] = Field(default=None, description="Protein info")
+    select_category: Optional[str] = Field(
+        default=None, description="Curated status, e.g. MANE_SELECT or REFSEQ_SELECT"
+    )
 
 
 class GeneAnnotation(BaseModel):

@@ -1,5 +1,114 @@
 # Changelog
 
+## 0.5.1
+
+### Fixed: errors
+
+- `QuickGO_Fetcher.get_all` works again for gene-product searches. The 0.5.0 default of
+  200 records per page exceeded that endpoint's limit of 100. Annotations still use 200;
+  other searches use 100 again.
+- `gtdb_ncbi_crosswalk`, `gtdb_get_metadata`, and `gtdb_download_metadata` accept the
+  `.tsv.gz` files that GTDB now publishes. The crosswalk streams the table instead of
+  loading it, and votes on species-level taxids rather than strain-level ones.
+- NCBI gene translation to `refseq_mrna` and `refseq_protein` returns results instead of
+  always coming back empty. Genes map to their MANE Select or RefSeq Select record when there is one, and a
+  transcript maps to its own protein.
+- MOMD listings and downloads use `momd.org`; `www.momd.org` no longer resolves.
+- KEGG conversion accepts IDs without a prefix, such as `7157` or `P04637`.
+- `pubchem_search_by_smiles` and the other PubChem lookups accept text with `/`, `#`, `?`, `%`,
+  or `+`. They failed for every SMILES with a triple bond or a marked double bond.
+- `uniprot_get_entries`, `uniprot_to_gene`, and `uniprot_get_sequences` accept more than 100
+  accessions. UniProt rejects longer queries, so these calls failed.
+- `to_json` on results of `UniProt_Fetcher.search_all` saves the entries instead of an empty list.
+- With pandas 3 installed (the default on Python 3.11+), BioMart data converts to polars
+  without pyarrow, and translators keep returning `None` for missing IDs instead of `NaN`.
+
+### Fixed: wrong or misleading results
+
+- Names shared by several NCBI taxa are no longer guessed. *Bacillus* is a bacterium and
+  an insect, and 0.5.0 returned the insect. `hub_taxid` is now empty, `match_type` is
+  `ambiguous`, and a warning lists the candidates. This applies online and with a taxdump.
+- Ensembl requests return the format you ask for. Ensembl's cache could answer a FASTA
+  request with JSON text, or a JSON request with FASTA, depending on earlier requests.
+- With a taxdump, a scientific name now wins over another taxon's synonym or common name.
+- NCBI names containing brackets, such as `[Clostridium] scindens`, are found online.
+- GBIF results in `TaxonomyMapper`:
+    - A species GBIF does not know is `unmatched`, not `accepted` under its genus name.
+    - Synonyms report the accepted name: *Felis concolor* gives *Puma concolor*.
+    - Spelling suggestions have the new status `fuzzy`.
+    - Names GBIF marks as doubtful, currently including *Escherichia coli*, have the new
+      status `doubtful` instead of `unmatched`. A loaded taxdump settles them.
+- `GBIFMatch.is_synonym` is correct again; GBIF stopped sending the field it relied on.
+- UniProt's `ensembl_gene_id` holds the gene (`ENSG00000141510`). It held a transcript
+  (`ENST00000269305.9`) for every protein.
+- Mouse genes translated to Ensembl with `database="uniprot"` no longer come back as ferret
+  genes. UniProt lists a ferret gene (`ENSMPUG...`), often first, for most mouse proteins.
+- `gene_to_uniprot` and the translators that use it return the protein of the gene you name.
+  They took UniProt's first search hit, which could belong to another gene: `TCF3` gave the
+  protein of `TCF7L1`, which was once called TCF3. They now also look up 100 genes per request,
+  so long lists no longer run into UniProt's rate limit, and a failed request raises an error
+  instead of quietly leaving genes out.
+- `translate_gene_ids` from Entrez IDs with `database="ensembl"` returns the right gene. Ensembl
+  matched the number in any of its sources, so `1956` (EGFR) could give CHRNA2.
+- An invalid PubChem CID no longer changes the other CIDs in the table to decimals such as
+  `2244.0`, and stays visible itself.
+- `translate_chemical_ids` returns SMILES with stereochemistry. L-alanine is now
+  `C[C@@H](C(=O)O)N`; the old `CC(C(=O)O)N` led back to a different compound. **This changes
+  the SMILES of every compound with stereochemistry.** For the flat form, request
+  `CanonicalSMILES` with `pubchem_get_properties`.
+- KEGG dictionaries are keyed by the IDs you passed in. DataFrames keep KEGG's own
+  prefixed `source_id` and `target_id`.
+
+### Taxonomy tables
+
+- New `gtdb_get_taxa`, `silva_get_taxa`, `kegg_get_taxa`, `ensembl_get_taxa`, and
+  `homd_get_taxa` fetch every taxon of a database with the same columns: `id`, `name`, and
+  NCBI `taxid`.
+- New `biodbs.taxonomy.merge_taxa` puts them, or your own tables, in one table with a row per
+  species and a column per database. `scripts/build_taxonomy_table.py` does this from saved
+  files, so that you can rebuild the same table.
+- `load_taxdump` reads the full NCBI archive in about half the time (34 s to 17 s), and
+  `gtdb_ncbi_crosswalk` reads the bacterial metadata in about half the time (20 s to 10 s,
+  after the download). Results are unchanged.
+- GTDB taxids that NCBI has since merged are updated to the current taxid. 421 bacterial
+  species in GTDB v232 kept an old number and could not be joined.
+- HOMD tables (`homd_get_taxon_table`, `homd_get_taxonomic_hierarchy`, `homd_get_hmt_lineage`,
+  `homd_get_genome_metadata`, `homd_get_phage_table`, `homd_get_crispr_table`) return the data
+  again. After a change to the HOMD site they returned a web page read as a table.
+
+### Easier to use
+
+- Every function that takes an organism accepts a common name, scientific name, KEGG code,
+  NCBI taxon ID, or `Species` member, and accepts it as `species`. `organism`, `taxon`, and
+  `taxon_id` keep working. BioMart functions still take BioMart's own names, such as
+  `mmusculus`. Before this, some spellings gave wrong answers without an error:
+    - Reactome mixed all species together for `species="mouse"`.
+    - `translate_gene_ids` found nothing for `"yeast"` or `"worm"` with the default backend.
+    - `enrichr_get_libraries` returned the human libraries for spellings it did not know.
+- Translators warn about IDs that have no result, such as `No result for 1 of 3 IDs:
+  NOTAGENE`. These used to vanish from the output.
+- Translating to or from ChEMBL IDs asks ChEMBL for 100 compounds per request instead of one,
+  and warns if ChEMBL cannot be reached.
+- Passing one string instead of a list to a translator raises `TypeError`. It used to be
+  searched one letter at a time.
+- `translate_protein_ids` accepts the same ID type names as `translate_gene_ids`, such as
+  `uniprot_id` and `entrez_id`. It also converts between two non-UniProt databases, such
+  as Ensembl to Entrez, which UniProt's service refuses to do directly.
+- `within=` chooses between taxa that share a name:
+  `translate_taxon_names(["Bacillus"], within="Bacteria")`.
+- When you request several target types and one fails, a warning says so instead of only
+  leaving the column empty.
+- Examples in the README and documentation that used arguments that do not exist, such as
+  `ora_kegg(gene_list=..., id_type=...)`, are corrected, and a test now checks them.
+
+### Added
+
+- `NCBI_Fetcher.taxonomy_name_candidates` and `NCBITaxonomy.taxids_for_name` list every
+  taxid a name could mean.
+- `GBIFMatch.accepted_name`.
+- `products=True` on the `NCBI_Fetcher` gene lookups reads transcripts and proteins.
+- CI also tests the newest dependency versions and a live GTDB crosswalk.
+
 ## 0.5.0
 
 Adds a taxonomic ID **canonical / mapping table**: resolve organism names and
